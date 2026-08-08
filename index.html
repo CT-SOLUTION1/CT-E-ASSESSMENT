@@ -1,0 +1,2401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>CT-E SOLUTIONS — School Report System</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<!-- PWA: lets phones/computers "install" this as an app icon, full-screen, no browser bar -->
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0A2A4A">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="CT-E SOLUTIONS">
+
+<!-- ======================================================================
+  FIREBASE (real, shared, cross-device database).
+  This app now stores its data in Firestore instead of the browser, so a
+  phone, a laptop, and a different person all see the SAME data.
+
+  TO ACTIVATE (one-time, ~5 minutes, free):
+   1. Go to https://console.firebase.google.com → "Add project" (any name).
+   2. In the project, open Build → Firestore Database → "Create database"
+      → choose "Start in test mode" (you can lock it down later).
+   3. Open Project settings (gear icon) → General → "Your apps" → click
+      the web icon (</>) → register an app (any nickname, no hosting needed).
+   4. Firebase shows you a firebaseConfig object. Copy it and paste it
+      below, replacing the placeholder values.
+   5. Save this file and reload — the yellow "not connected" banner will
+      disappear once it's working.
+  Until you do this, the app runs in DEMO MODE (data stays only on this
+  device) so you can still click through everything.
+======================================================================= -->
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<!-- Lets the admin upload a Word (.docx) class list — read entirely in the browser, nothing is uploaded anywhere -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+
+<style>
+:root{
+  --navy:#0A2A4A; --blue:#1D4E89; --blue-light:#E9F1FA; --gold:#C9A227;
+  --ink:#132436; --paper:#FFFFFF; --muted:#5A7189; --danger:#B23A3A; --good:#1E7A46;
+}
+*{box-sizing:border-box;}
+body{margin:0;font-family:'Inter',system-ui,sans-serif;background:var(--blue-light);color:var(--ink);}
+h1,h2,h3,.display{font-family:Georgia,'Playfair Display',serif;}
+button{font-family:inherit;cursor:pointer;}
+.btn{background:var(--blue);color:#fff;border:none;padding:10px 18px;border-radius:6px;font-weight:700;font-size:14px;}
+.btn:hover{background:var(--navy);}
+.btn-outline{background:#fff;color:var(--blue);border:2px solid var(--blue);padding:9px 16px;border-radius:6px;font-weight:700;}
+.btn-danger{background:var(--danger);color:#fff;border:none;padding:8px 14px;border-radius:6px;font-weight:600;}
+.btn-gold{background:var(--gold);color:#3a2c00;border:none;padding:10px 18px;border-radius:6px;font-weight:800;}
+input,select,textarea{padding:9px 10px;border:1px solid #b9c9da;border-radius:5px;font-size:16px;width:100%;font-family:inherit;}
+label{font-size:12px;font-weight:600;color:var(--muted);display:block;margin:10px 0 4px;text-transform:uppercase;letter-spacing:.03em;}
+.card{background:#fff;border-radius:10px;padding:22px;box-shadow:0 2px 10px rgba(10,42,74,.08);margin-bottom:18px;}
+.topbar{background:var(--navy);color:#fff;padding:14px 24px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;}
+.topbar .brand{font-family:Georgia,serif;font-weight:800;font-size:22px;letter-spacing:.02em;}
+.topbar .brand span{color:var(--gold);}
+.layout{display:flex;min-height:calc(100vh - 60px);flex-wrap:wrap;}
+.sidebar{width:230px;background:var(--navy);color:#dce8f5;padding:16px 0;}
+.sidebar a{display:block;padding:12px 22px;color:#dce8f5;text-decoration:none;font-size:14px;font-weight:600;border-left:4px solid transparent;}
+.sidebar a.active,.sidebar a:hover{background:rgba(255,255,255,.08);border-left:4px solid var(--gold);}
+.main{flex:1;min-width:280px;padding:26px;max-width:1150px;}
+table{border-collapse:collapse;width:100%;background:#fff;}
+table.report-table, table.data-table{border:2px solid var(--blue);}
+table.report-table th, table.report-table td, table.data-table th, table.data-table td{border:1px solid var(--blue);padding:7px 9px;font-size:13px;text-align:center;}
+table.report-table th, table.data-table th{background:var(--blue);color:#fff;text-transform:uppercase;font-size:11px;letter-spacing:.03em;}
+.auth-wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;background:linear-gradient(160deg,var(--navy),var(--blue));padding:20px;}
+.auth-box{background:#fff;padding:36px;border-radius:14px;width:420px;max-width:100%;box-shadow:0 20px 60px rgba(0,0,0,.35);}
+.auth-tabs{display:flex;gap:8px;margin-bottom:18px;flex-wrap:wrap;}
+.auth-tabs button{flex:1;min-width:90px;padding:9px;border:2px solid var(--blue);background:#fff;color:var(--blue);border-radius:6px;font-weight:700;font-size:13px;}
+.auth-tabs button.active{background:var(--blue);color:#fff;}
+.pill{display:inline-block;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:700;background:var(--blue-light);color:var(--blue);}
+.note{background:#FFF7E0;border:1px solid var(--gold);padding:12px 14px;border-radius:8px;font-size:13px;color:#5a4a00;}
+.warn-banner{background:#7a1f1f;color:#fff;text-align:center;padding:8px 14px;font-size:13px;font-weight:600;}
+.warn-banner a{color:#ffe9b0;}
+.ok-banner{background:#0f5c33;color:#fff;text-align:center;padding:6px 14px;font-size:12px;}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px;}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;}
+.school-name-big{font-size:28px;font-weight:800;font-family:Georgia,serif;color:var(--navy);}
+.photo-thumb{width:56px;height:56px;object-fit:cover;border-radius:6px;border:1px solid var(--blue);}
+.small{font-size:12px;color:var(--muted);}
+.flex{display:flex;gap:10px;align-items:center;flex-wrap:wrap;}
+.badge-role{background:var(--gold);color:#3a2c00;padding:2px 10px;border-radius:12px;font-size:11px;font-weight:800;text-transform:uppercase;}
+.chip{display:inline-flex;align-items:center;gap:4px;background:var(--blue-light);color:var(--blue);border-radius:14px;padding:3px 10px;font-size:12px;margin:2px;}
+
+/* ---- Report card (Sample School official layout) ---- */
+.rc-card{background:#fff;padding:26px 30px 22px;border:1px solid #cfd9e3;width:100%;max-width:800px;margin:0 auto;font-family:Georgia,'Times New Roman',serif;color:var(--ink);}
+.rc-topline{display:flex;justify-content:space-between;font-size:9.5px;color:var(--muted);margin-bottom:8px;font-family:monospace;letter-spacing:.02em;}
+.rc-header img{width:52px;height:52px;object-fit:cover;border-radius:6px;display:block;margin:0 auto 6px;}
+.rc-title-block{text-align:center;border-bottom:2px solid var(--navy);padding-bottom:10px;margin-bottom:14px;}
+.rc-title-block .school{font-size:19px;font-weight:800;text-transform:uppercase;letter-spacing:.02em;color:var(--navy);}
+.rc-title-block .subtitle{font-size:13.5px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;margin-top:3px;}
+.rc-title-block .meta{font-size:11px;font-style:italic;color:var(--muted);margin-top:5px;}
+
+table.rc-info-table{width:100%;border-collapse:collapse;margin-bottom:16px;}
+table.rc-info-table td{border:1px solid var(--blue);padding:6px 10px;font-size:12px;}
+table.rc-info-table td.lbl{background:var(--blue-light);font-weight:800;text-transform:uppercase;font-size:10px;letter-spacing:.03em;color:var(--navy);width:19%;}
+table.rc-info-table td.val{width:31%;font-weight:600;}
+
+.rc-section-title{font-size:12.5px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:var(--navy);border-bottom:2px solid var(--navy);padding-bottom:4px;margin:16px 0 8px;}
+
+table.rc-perf{width:100%;border-collapse:collapse;margin-bottom:6px;}
+table.rc-perf th{background:var(--blue-light);color:var(--navy);border:1px solid var(--blue);padding:6px 8px;font-size:10px;text-transform:uppercase;letter-spacing:.02em;}
+table.rc-perf td{border:1px solid var(--blue);padding:6px 8px;font-size:12px;text-align:center;}
+table.rc-perf td:first-child{text-align:left;font-weight:600;}
+table.rc-perf tbody tr:nth-child(even){background:#F7FAFD;}
+table.rc-perf tr.total td{font-weight:800;background:var(--blue-light);border-top:2px solid var(--blue);}
+
+table.rc-summary-table{width:100%;border-collapse:collapse;margin:14px 0;}
+table.rc-summary-table td{border:1px solid var(--blue);padding:8px 10px;font-size:12px;text-align:center;}
+table.rc-summary-table td.lbl{background:var(--blue-light);font-weight:800;text-transform:uppercase;font-size:10px;letter-spacing:.02em;color:var(--navy);}
+table.rc-summary-table td.val{font-weight:700;}
+
+table.rc-comments-table{width:100%;border-collapse:collapse;margin-bottom:16px;}
+table.rc-comments-table th{background:var(--blue-light);border:1px solid var(--blue);padding:6px 10px;font-size:10px;text-transform:uppercase;letter-spacing:.02em;color:var(--navy);text-align:left;}
+table.rc-comments-table td{border:1px solid var(--blue);padding:9px 10px;font-size:11.5px;vertical-align:top;width:50%;}
+
+.rc-sign-row{display:flex;justify-content:space-between;font-size:11px;margin:18px 0 10px;flex-wrap:wrap;gap:14px 10px;}
+.rc-sign-row span{border-bottom:1px solid var(--ink);padding-bottom:3px;min-width:120px;display:inline-block;}
+
+.rc-termdates{text-align:center;font-size:11.5px;font-weight:700;margin:4px 0 10px;}
+.rc-motto{text-align:center;font-style:italic;font-size:12.5px;color:var(--navy);margin-top:8px;}
+
+.legend-strip{display:flex;gap:9px;flex-wrap:wrap;font-size:9.5px;margin-top:10px;color:var(--muted);align-items:center;justify-content:center;}
+.legend-strip b{color:var(--ink);}
+
+@media print{
+  body *{visibility:hidden;}
+  #printArea, #printArea *{visibility:visible;}
+  #printArea{position:absolute;top:0;left:0;width:100%;}
+  table{-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+  @page{ size:A4; margin:10mm; }
+}
+@media (max-width:760px){
+  .layout{flex-direction:column;}
+  .sidebar{width:100%;display:flex;overflow-x:auto;padding:6px;}
+  .sidebar a{white-space:nowrap;border-left:none;border-bottom:3px solid transparent;}
+  .sidebar a.active{border-bottom:3px solid var(--gold);}
+  .grid2,.grid3{grid-template-columns:1fr;}
+  .main{padding:14px;}
+  table.data-table, table.report-table, table.rc-perf, table.rc-info-table, table.rc-summary-table, table.rc-comments-table{
+    display:block; overflow-x:auto; -webkit-overflow-scrolling:touch;
+    white-space:nowrap; border:1px solid var(--blue);
+  }
+  table.data-table thead, table.data-table tbody, table.data-table tr,
+  table.report-table thead, table.report-table tbody, table.report-table tr,
+  table.rc-perf thead, table.rc-perf tbody, table.rc-perf tr{ display:table; width:100%; table-layout:auto; }
+  .card{padding:16px;}
+  .auth-box{padding:26px;}
+}
+</style>
+</head>
+<body>
+<div id="app">Loading CT-E SOLUTIONS…</div>
+
+<script>
+/* ============================================================
+   1. FIREBASE CONFIG — replace with your own project's values
+   ============================================================ */
+const firebaseConfig = {
+  apiKey: "AIzaSyDAFHHDkBlcS2Kmllk8_H7Sc2PwvDyI7OQ",
+  authDomain: "ct----reports.firebaseapp.com",
+  projectId: "ct----reports",
+  storageBucket: "ct----reports.firebasestorage.app",
+  messagingSenderId: "898572380549",
+  appId: "1:898572380549:web:9f1264646161aca9a23cec"
+};
+const FIREBASE_READY = firebaseConfig.apiKey && firebaseConfig.apiKey.indexOf('YOUR_') !== 0;
+let db = null, DEMO_MODE = !FIREBASE_READY;
+let AUTH_READY = null; // promise that resolves once signed in (real mode only)
+if(FIREBASE_READY){
+  try{
+    firebase.initializeApp(firebaseConfig);
+    db = firebase.firestore();
+    // Silent anonymous sign-in: gives Firestore security rules something to
+    // check (request.auth != null) without showing the user any extra login
+    // screen — the app's own username/password system is unaffected.
+    AUTH_READY = new Promise((resolve, reject)=>{
+      firebase.auth().onAuthStateChanged((user)=>{
+        if(user) resolve(user);
+      });
+      firebase.auth().signInAnonymously().catch((e)=>{
+        console.error('Anon auth failed:', e);
+        reject(e);
+      });
+    });
+  }
+  catch(e){ console.error(e); DEMO_MODE = true; }
+}
+const COLLECTION = 'cte_solutions';
+
+/* ============================================================
+   2. CONSTANTS
+   ============================================================ */
+// A-Level
+const COMPULSORY = ['GENERAL PAPER'];
+const SUBSIDIARIES = ['SUBSIDIARY MATHEMATICS','SUBSIDIARY COMPUTER'];
+const A_OPTIONALS = ['BIOLOGY','CHEMISTRY','PHYSICS','MATHEMATICS','HISTORY','GEOGRAPHY','ECONOMICS',
+  'ENTREPRENEURSHIP','CHRISTIAN REL. EDUC','ISLAMIC REL. EDUC','LITERATURE','KISWAHILI LANGUAGE','LUGANDA LANGUAGE',
+  'AGRICULTURE','COMPUTER STUDIES'];
+const SCIENCE_GROUP = ['ECONOMICS','BIOLOGY','AGRICULTURE'];
+
+// O-Level
+const O_LOWER_COMPULSORY = ['BIOLOGY','CHEMISTRY','PHYSICS','MATHEMATICS','HISTORY','GEOGRAPHY','ENGLISH','ENTREPRENEURSHIP','PHYSICAL EDUCATION']; // S.1 & S.2
+const O_UPPER_COMPULSORY = ['BIOLOGY','CHEMISTRY','PHYSICS','MATHEMATICS','HISTORY','GEOGRAPHY','ENGLISH']; // S.3 & S.4
+const O_OPTIONAL_BASE = ['CHRISTIAN REL. EDUC','ISLAMIC REL. EDUC','LITERATURE','KISWAHILI LANGUAGE','LUGANDA LANGUAGE','ICT (COMPUTER STUDIES)','AGRICULTURE','ART AND DESIGN'];
+
+const ABBR = {'BIOLOGY':'BIO','CHEMISTRY':'CHEM','PHYSICS':'PHY','MATHEMATICS':'MATH','HISTORY':'HIST','GEOGRAPHY':'GEO',
+  'ECONOMICS':'ECON','ENTREPRENEURSHIP':'ENT','CHRISTIAN REL. EDUC':'CRE','ISLAMIC REL. EDUC':'IRE','LITERATURE':'LIT',
+  'KISWAHILI LANGUAGE':'KIS','LUGANDA LANGUAGE':'LUG','AGRICULTURE':'AGR','COMPUTER STUDIES':'COMP','ENGLISH':'ENG',
+  'PHYSICAL EDUCATION':'PE','ICT (COMPUTER STUDIES)':'ICT','ART AND DESIGN':'ART'};
+
+const GRADE_POINTS = {A:6,B:5,C:4,D:3,E:2,O:1,F:0};
+const GRADE_COMMENT = {A:'Exceptional',B:'Outstanding',C:'Satisfactory',D:'Basic',E:'Elementary',O:'Pass',F:'Fail'};
+const PASS_MARK_SUBSIDIARY = 35;
+const DEFAULT_A_BANDS = {A:[80,100],B:[70,79],C:[60,69],D:[50,59],E:[40,49],O:[35,39],F:[0,34]};
+const DEFAULT_O_BANDS = {A:[85,100],B:[70,84],C:[55,69],D:[40,54],E:[0,39]};
+const AOI_MAX = 20;  // Activities of Integration are always reported out of 20
+const EOT_MAX = 80;  // End of Term is always reported out of 80 (20+80 = 100)
+
+function allSubjects(){
+  return [...new Set([...COMPULSORY, ...SUBSIDIARIES, ...A_OPTIONALS, ...O_LOWER_COMPULSORY, ...O_UPPER_COMPULSORY,
+    ...O_OPTIONAL_BASE, ...((DB.info && DB.info.oExtraSubjects) || [])])];
+}
+function oOptionalList(){ return [...O_OPTIONAL_BASE, ...((DB.info && DB.info.oExtraSubjects) || [])]; }
+function oCompulsoryFor(form){ return (form==='S.1'||form==='S.2') ? O_LOWER_COMPULSORY : O_UPPER_COMPULSORY; }
+
+/* ============================================================
+   3. GLOBAL STATE
+   ============================================================ */
+let DB = { info:null, accounts:[], classes:[], students:[], assignments:[], scores:[], bands:null, obands:null };
+let CUR = null;
+let SCHOOL_ID = null;
+let REGISTRY = [];
+let SYSTEM_OWNER = null;
+let VIEW = { name:'boot' };
+let AUTH_VIEW = 'login';
+let loginRole = 'admin';
+
+/* ============================================================
+   4. STORAGE LAYER
+   "Shared" data → Firestore (real, cross-device, shared by everyone).
+   "Personal" data → localStorage (only the current device's login session —
+   that one SHOULD stay local, so each device can be logged in separately).
+   ============================================================ */
+async function getShared(key, fallback){
+  if(DEMO_MODE){ try{ const raw = localStorage.getItem('cte_demo_'+key); return raw!==null? JSON.parse(raw): fallback; }catch(e){ return fallback; } }
+  try{
+    if(AUTH_READY) await AUTH_READY;
+    const snap = await db.collection(COLLECTION).doc(key).get();
+    return snap.exists ? snap.data().value : fallback;
+  }catch(e){
+    console.error(e);
+    if(e && e.code && e.code.indexOf('auth/')===0){
+      showFatal('Sign-in to the database failed. In the Firebase console, go to Build → Authentication → Sign-in method, and enable "Anonymous".');
+    } else {
+      showFatal('Could not reach the database. Check your internet connection and Firestore setup.');
+    }
+    return fallback;
+  }
+}
+async function setShared(key, val){
+  if(DEMO_MODE){ try{ localStorage.setItem('cte_demo_'+key, JSON.stringify(val)); }catch(e){ console.error(e); } return; }
+  try{
+    if(AUTH_READY) await AUTH_READY;
+    await db.collection(COLLECTION).doc(key).set({ value: val, updatedAt: Date.now() });
+  }catch(e){
+    console.error(e);
+    if(e && e.code && e.code.indexOf('auth/')===0){
+      showFatal('Sign-in to the database failed. In the Firebase console, go to Build → Authentication → Sign-in method, and enable "Anonymous".');
+    } else {
+      showFatal('Could not save your change. Check your internet connection.');
+    }
+  }
+}
+async function getPersonal(key, fallback){
+  try{ const raw = localStorage.getItem('cte_session_'+key); return raw!==null? JSON.parse(raw): fallback; }catch(e){ return fallback; }
+}
+async function setPersonal(key, val){ try{ localStorage.setItem('cte_session_'+key, JSON.stringify(val)); }catch(e){} }
+
+async function loadAll(){
+  REGISTRY = await getShared('schools_registry', []);
+  SYSTEM_OWNER = await getShared('system_owner', null);
+  const sess = await getPersonal('session', null);
+  CUR = null; SCHOOL_ID = null;
+  if(sess && sess.scope==='founder' && SYSTEM_OWNER){
+    CUR = {role:'founder', name:'Founder', username:SYSTEM_OWNER.username};
+  } else if(sess && sess.scope==='school'){
+    const reg = REGISTRY.find(r=>r.id===sess.schoolId);
+    if(reg && reg.status==='active'){
+      await loadSchoolData(sess.schoolId);
+      const acc = (DB.accounts||[]).find(a=>a.username===sess.username);
+      if(acc && acc.status==='active'){ CUR = acc; SCHOOL_ID = sess.schoolId; }
+    }
+  }
+}
+async function loadSchoolData(id){
+  DB.info = await getShared(`sch_${id}_info`, null);
+  DB.accounts = await getShared(`sch_${id}_accounts`, []);
+  DB.classes = await getShared(`sch_${id}_classes`, []);
+  DB.students = await getShared(`sch_${id}_students`, []);
+  DB.assignments = await getShared(`sch_${id}_assignments`, []);
+  DB.scores = await getShared(`sch_${id}_scores`, []);
+  DB.bands = await getShared(`sch_${id}_bands`, DEFAULT_A_BANDS);
+  DB.obands = await getShared(`sch_${id}_obands`, DEFAULT_O_BANDS);
+}
+/* ---- Global credential uniqueness (no two accounts anywhere may share a
+   username, and no two accounts anywhere may share a password) ---- */
+async function collectAllCredentials(){
+  const all = [];
+  for(const reg of REGISTRY){
+    const accounts = await getShared(`sch_${reg.id}_accounts`, []);
+    accounts.forEach(a=> all.push({username:a.username, password:a.password, schoolId:reg.id}));
+  }
+  if(SYSTEM_OWNER) all.push({username:SYSTEM_OWNER.username, password:SYSTEM_OWNER.password, schoolId:null});
+  return all;
+}
+// opts: {excludeSchoolId, excludeUsername} lets an account being edited skip colliding with itself
+// A new account is blocked only if BOTH its username and its password
+// exactly match an existing account elsewhere (that pair would be truly
+// ambiguous at login). Having just one of the two in common with someone
+// else's account is fine and does not block account creation.
+async function checkCredentialUniqueness(username, password, opts){
+  opts = opts||{};
+  const all = await collectAllCredentials();
+  let exactMatch=false;
+  for(const a of all){
+    const isSelf = opts.excludeSchoolId!==undefined && a.schoolId===opts.excludeSchoolId && a.username===opts.excludeUsername;
+    if(isSelf) continue;
+    if(username && password && a.username && a.username.toLowerCase()===username.toLowerCase() && a.password===password){
+      exactMatch = true; break;
+    }
+  }
+  return {exactMatch};
+}
+async function saveRegistry(){ await setShared('schools_registry', REGISTRY); }
+async function saveSystemOwner(){ await setShared('system_owner', SYSTEM_OWNER); }
+async function saveInfo(){ await setShared(`sch_${SCHOOL_ID}_info`, DB.info); }
+async function saveAccounts(){ await setShared(`sch_${SCHOOL_ID}_accounts`, DB.accounts); }
+async function saveClasses(){ await setShared(`sch_${SCHOOL_ID}_classes`, DB.classes); }
+async function saveStudents(){ await setShared(`sch_${SCHOOL_ID}_students`, DB.students); }
+async function saveAssignments(){ await setShared(`sch_${SCHOOL_ID}_assignments`, DB.assignments); }
+async function saveScores(){ await setShared(`sch_${SCHOOL_ID}_scores`, DB.scores); }
+async function saveBands(){ await setShared(`sch_${SCHOOL_ID}_bands`, DB.bands); }
+async function saveOBands(){ await setShared(`sch_${SCHOOL_ID}_obands`, DB.obands); }
+
+/* ============================================================
+   5. HELPERS
+   ============================================================ */
+function uid(p){ return p+'_'+Math.random().toString(36).slice(2,9); }
+function initials(name){ if(!name) return '--'; const parts=name.trim().split(/\s+/); return (parts[0][0]+(parts[1]?parts[1][0]:'')).toUpperCase(); }
+function esc(s){ return (s===null||s===undefined?'':s).toString().replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function fmtDate(d){ if(!d) return '—'; try{ return new Date(d).toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'}); }catch(e){ return d; } }
+
+function autoSubsidiary(principals){
+  const hasMath = principals.includes('MATHEMATICS');
+  const inScienceGroup = principals.some(p=>SCIENCE_GROUP.includes(p));
+  if(inScienceGroup && !hasMath) return 'SUBSIDIARY MATHEMATICS';
+  return 'SUBSIDIARY COMPUTER';
+}
+function combinationCode(principals){ return principals.map(p=>ABBR[p]||p.slice(0,3).toUpperCase()).join('/'); }
+
+function studentSubjects(st, cls){
+  if(!cls) return [];
+  if(cls.level==='O') return [...oCompulsoryFor(cls.form), ...(st.subjects||[])];
+  return [...(st.principals||[]), 'GENERAL PAPER', st.subsidiary];
+}
+function comboLabel(st, cls){
+  if(cls && cls.level==='O') return (st.subjects&&st.subjects.length) ? st.subjects.map(s=>ABBR[s]||s.slice(0,4).toUpperCase()).join('/') : '—';
+  return st.combination || '—';
+}
+function classOf(st){ return DB.classes.find(c=>c.id===st.classId); }
+
+function rawScores(studentId, subject, term, year){
+  term = term || DB.info.currentTerm; year = year || DB.info.currentYear;
+  return DB.scores.filter(s=>s.studentId===studentId && s.subject===subject && s.term===term && s.year===year);
+}
+// Returns every distinct term/year for which this student has at least one score on
+// file, most recent first — used to populate the "view a past term" picker so nothing
+// entered in previous years is ever hidden, only filtered to one period at a time.
+function availableTermYears(studentId){
+  const seen = new Map();
+  DB.scores.filter(s=>s.studentId===studentId).forEach(s=>{
+    if(!s.term || !s.year) return;
+    seen.set(`${s.term}||${s.year}`, {term:s.term, year:s.year});
+  });
+  const list = [...seen.values()];
+  const termOrder = {'Term 1':1,'Term 2':2,'Term 3':3};
+  list.sort((a,b)=> b.year-a.year || (termOrder[b.term]||0)-(termOrder[a.term]||0));
+  return list;
+}
+// Every test/exam is entered against whatever maximum the teacher set for it (row.max).
+// It's rescaled onto the fixed report-card scale before averaging: AOI tests scale onto
+// /20, and End of Term papers scale onto /80. Older score rows saved before this feature
+// existed have no .max on file, so they fall back to the historical assumption of /100.
+function scaleRow(row, outOf){
+  const max = Number(row.max)>0 ? Number(row.max) : 100;
+  return (Number(row.marks)/max) * outOf;
+}
+function subjectBreakdown(studentId, subject, term, year){
+  const rows = rawScores(studentId, subject, term, year);
+  const aoiScaled = rows.filter(r=>r.kind==='AOI').map(r=>scaleRow(r, AOI_MAX));
+  const eotScaled = rows.filter(r=>r.kind==='EOT').map(r=>scaleRow(r, EOT_MAX));
+  const aoiAvg = aoiScaled.length ? aoiScaled.reduce((a,b)=>a+b,0)/aoiScaled.length : null;
+  const eotAvg = eotScaled.length ? eotScaled.reduce((a,b)=>a+b,0)/eotScaled.length : null;
+  if(aoiAvg===null && eotAvg===null) return {aoiAvg:null, eotAvg:null, final:null};
+  const final = (aoiAvg||0) + (eotAvg||0);
+  return {aoiAvg, eotAvg, final};
+}
+function subjectAverage(studentId, subject, term, year){
+  return subjectBreakdown(studentId, subject, term, year).final;
+}
+function gradeFor(subject, avg, level){
+  if(level==='O'){
+    const b = DB.obands || DEFAULT_O_BANDS;
+    for(const g of ['A','B','C','D','E']) if(b[g] && avg>=b[g][0] && avg<=b[g][1]) return g;
+    return 'E';
+  }
+  if(subject==='GENERAL PAPER' || SUBSIDIARIES.includes(subject)) return avg>=PASS_MARK_SUBSIDIARY ? 'O':'F';
+  const b = DB.bands || DEFAULT_A_BANDS;
+  for(const g of ['A','B','C','D','E','O','F']) if(b[g] && avg>=b[g][0] && avg<=b[g][1]) return g;
+  return 'F';
+}
+function teacherForSubjectClass(subject, classId){
+  const a = DB.assignments.find(a=>a.subject===subject && a.classId===classId);
+  if(!a) return null;
+  return DB.accounts.find(acc=>acc.username===a.teacherUsername) || null;
+}
+function maxPointsFor(st){ return (st.principals?st.principals.length:0)*6 + 1 + 1; }
+
+function computeSubjectRows(st, cls, term, year){
+  const subs = studentSubjects(st, cls);
+  let totalPoints=0, sumAvg=0, countAvg=0;
+  const rows = subs.map(subj=>{
+    const avg = subjectAverage(st.id, subj, term, year);
+    const grade = avg===null ? null : gradeFor(subj, avg, cls.level);
+    let pts=0;
+    if(cls.level==='A' && grade) pts = GRADE_POINTS[grade];
+    if(avg!==null){ sumAvg+=avg; countAvg++; totalPoints+=pts; }
+    const t = teacherForSubjectClass(subj, cls.id);
+    return {subject:subj, avg, grade, pts, teacherInit: t?initials(t.name):'--'};
+  });
+  return { rows, totalPoints, avgPct: countAvg? sumAvg/countAvg : 0 };
+}
+function metricFor(st, cls, term, year){ const d = computeSubjectRows(st, cls, term, year); return cls.level==='A' ? d.totalPoints : d.avgPct; }
+function classPosition(student, cls, term, year){
+  const peers = DB.students.filter(s=>s.classId===cls.id);
+  const scored = peers.map(s=>({id:s.id, m:metricFor(s, cls, term, year)})).sort((a,b)=>b.m-a.m);
+  let position = scored.length;
+  for(let i=0;i<scored.length;i++){
+    if(i===0 || scored[i].m < scored[i-1].m) position = i+1;
+    if(scored[i].id===student.id) return {position, size:peers.length};
+  }
+  return {position, size:peers.length};
+}
+function overallRemark(pct, who){
+  if(who==='class'){
+    if(pct>=0.75) return 'Excellent overall performance this term. Keep up the outstanding work.';
+    if(pct>=0.5) return 'Good, steady performance. A little more effort will push results higher.';
+    if(pct>=0.3) return 'Fair performance. Needs closer attention and more consistent study habits.';
+    return 'Performance is below expectation. Requires serious improvement and support.';
+  } else {
+    if(pct>=0.75) return 'A commendable result — well done this term.';
+    if(pct>=0.5) return 'A satisfactory result with clear room to grow.';
+    if(pct>=0.3) return 'This result calls for renewed effort next term.';
+    return 'This result is a serious concern and needs urgent action.';
+  }
+}
+
+async function resizeImage(file, maxDim){
+  return new Promise((res)=>{
+    const reader = new FileReader();
+    reader.onload = e=>{
+      const img = new Image();
+      img.onload = ()=>{
+        let {width,height} = img;
+        if(width>height){ if(width>maxDim){ height*=maxDim/width; width=maxDim; } }
+        else{ if(height>maxDim){ width*=maxDim/height; height=maxDim; } }
+        const canvas = document.createElement('canvas');
+        canvas.width=width; canvas.height=height;
+        canvas.getContext('2d').drawImage(img,0,0,width,height);
+        res(canvas.toDataURL('image/jpeg',0.8));
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+function fitOnePage(root){
+  const inner = root.querySelector('.rc-card');
+  if(!inner) return;
+  inner.style.transform=''; inner.style.width='';
+  const target = 1040;
+  const h = inner.scrollHeight;
+  if(h>target){
+    const scale = target/h;
+    inner.style.transformOrigin='top left';
+    inner.style.transform=`scale(${scale})`;
+    inner.style.width=(100/scale)+'%';
+  }
+}
+
+/* ============================================================
+   6. RENDER ROOT
+   ============================================================ */
+function render(){
+  const app = document.getElementById('app');
+  let banner = '';
+  if(DEMO_MODE) banner = `<div class="warn-banner">⚠ Not connected to a shared database — running in single-device demo mode. See the setup comment at the top of this file to connect Firebase so all devices share the same data.</div>`;
+  if(SYSTEM_OWNER===null){ app.innerHTML = banner + renderFounderSetup(); return; }
+  if(CUR && CUR.role==='founder'){ app.innerHTML = banner + renderFounderShell(); return; }
+  if(SCHOOL_ID && CUR){ app.innerHTML = banner + renderShell(); return; }
+  app.innerHTML = banner + renderPlatformAuth();
+}
+
+/* ============================================================
+   7. FOUNDER SETUP + FOUNDER SHELL
+   ============================================================ */
+function renderFounderSetup(){
+  return `
+  <div class="auth-wrap"><div class="auth-box">
+    <div style="text-align:center;margin-bottom:10px;">
+      <div class="display" style="font-size:26px;font-weight:800;color:var(--navy);">CT-E <span style="color:var(--gold)">SOLUTIONS</span></div>
+      <div class="small">One-time founder setup for this platform</div>
+    </div>
+    <div class="note">This runs once, ever. Whoever sets this up becomes the <b>Founder</b> — the only account that can approve new schools and close/reopen any school, with a private code only they know.</div>
+    <form data-form="founderSetup" novalidate style="margin-top:14px;">
+      <label>Your name</label><input name="name" required>
+      <label>Founder username</label><input name="username" required>
+      <label>Founder password</label><input name="password" type="password" required minlength="4">
+      <label>Private founder code (separate from your password)</label><input name="code" required minlength="4">
+      <label>Recovery code</label><input name="recovery" required minlength="4">
+      <p class="small">Save this recovery code somewhere safe (a password manager, a printed note). If you ever forget your password or founder code, this is the only way back in — without it, no one can reset the founder account.</p>
+      <button class="btn" style="width:100%;margin-top:16px;padding:12px;">Submit — claim founder account</button>
+    </form>
+  </div></div>`;
+}
+
+function renderFounderShell(){
+  const nav = [['fdash','Dashboard'],['fpending','Pending School Approvals'],['fschools','All Schools'],['fpassword','Change Password']];
+  const view = (VIEW.name==='boot'||!nav.some(n=>n[0]===VIEW.name)) ? 'fdash' : VIEW.name;
+  return `
+  <div class="topbar">
+    <div class="brand">CT-E <span>SOLUTIONS</span> <span class="small" style="color:#cfe0f2;font-weight:400;">— Founder Panel</span></div>
+    <div class="flex"><span class="badge-role">founder</span><span>${esc(CUR.name)}</span>
+    <button class="btn-outline" style="padding:6px 12px;" data-action="logout">Log out</button></div>
+  </div>
+  <div class="layout">
+    <div class="sidebar">${nav.map(([k,l])=>`<a href="#" class="${view===k?'active':''}" data-action="nav:${k}">${l}</a>`).join('')}</div>
+    <div class="main">${renderFounderView(view)}</div>
+  </div>`;
+}
+function renderFounderView(view){
+  const pending = REGISTRY.filter(r=>r.status==='pending');
+  const others = REGISTRY.filter(r=>r.status!=='pending');
+  if(view==='fdash'){
+    return `<h2>Welcome, ${esc(CUR.name)}</h2>
+    <div class="grid3">
+      <div class="card"><div class="small">TOTAL SCHOOLS</div><h1 style="margin:4px 0;">${REGISTRY.length}</h1></div>
+      <div class="card"><div class="small">PENDING APPROVAL</div><h1 style="margin:4px 0;color:var(--danger);">${pending.length}</h1></div>
+      <div class="card"><div class="small">ACTIVE SCHOOLS</div><h1 style="margin:4px 0;color:var(--good);">${REGISTRY.filter(r=>r.status==='active').length}</h1></div>
+    </div>`;
+  }
+  if(view==='fpending'){
+    return `<h2>Pending School Approvals</h2>
+    <div class="note">No school can be used until you approve it here with your private founder code.</div>
+    <div class="card" style="margin-top:14px;"><table class="data-table"><tr><th>School</th><th>Owner username</th><th>Requested</th><th>Action</th></tr>
+    ${pending.map(r=>`<tr><td>${esc(r.name)}</td><td>${esc(r.ownerUsername)}</td><td>${fmtDate(r.createdAt)}</td>
+      <td class="flex"><button class="btn" data-action="foundApprove:${r.id}">Approve</button>
+      <button class="btn-danger" data-action="foundReject:${r.id}">Reject</button></td></tr>`).join('') || '<tr><td colspan="4">No pending schools.</td></tr>'}
+    </table></div>`;
+  }
+  if(view==='fschools'){
+    return `<h2>All Schools</h2>
+    <div class="note">Closing a school here disconnects it immediately — the school does not need to agree, and its own owner code cannot override you.</div>
+    <div class="card" style="margin-top:14px;"><table class="data-table"><tr><th>School</th><th>Owner</th><th>Status</th><th>Action</th></tr>
+    ${others.map(r=>`<tr><td>${esc(r.name)}</td><td>${esc(r.ownerUsername)}</td>
+      <td>${r.status==='closed'?'<span style="color:var(--danger);font-weight:700;">disconnected</span>':'<span style="color:var(--good);font-weight:700;">active</span>'}</td>
+      <td class="flex">${r.status==='closed'
+        ? `<button class="btn-outline" data-action="foundReopen:${r.id}">Reconnect</button>`
+        : `<button class="btn-danger" data-action="foundClose:${r.id}">Disconnect</button>`}</td></tr>`).join('') || '<tr><td colspan="4">No schools yet.</td></tr>'}
+    </table></div>`;
+  }
+  if(view==='fpassword'){
+    return `<h2>Change Founder Password / Code</h2>
+    ${SYSTEM_OWNER && SYSTEM_OWNER.recovery
+      ? '<div class="ok-banner" style="border-radius:6px;">Recovery code is set — you can use "Forgot your password or founder code?" on the sign-in screen if you ever get locked out.</div>'
+      : '<div class="note">You don\'t have a recovery code set yet. Set one below so you can reset your password/code yourself if you ever forget them — otherwise a reset requires direct database access.</div>'}
+    <div class="card" style="max-width:420px;margin-top:14px;"><form data-form="founderPassword">
+      <label>Current password</label><input name="oldPassword" type="password" required>
+      <label>Current founder code</label><input name="oldCode" required>
+      <label>New password (leave blank to keep)</label><input name="newPassword" type="password">
+      <label>New founder code (leave blank to keep)</label><input name="newCode">
+      <label>${SYSTEM_OWNER && SYSTEM_OWNER.recovery ? 'New recovery code (leave blank to keep)' : 'Set a recovery code'}</label><input name="newRecovery">
+      <button class="btn" style="margin-top:14px;">Submit — update</button>
+    </form></div>`;
+  }
+  return '';
+}
+
+/* ============================================================
+   8. PLATFORM AUTH (create school / sign in / teacher & parent sign-up / founder sign-in)
+   ============================================================ */
+function renderPlatformAuth(){
+  if(AUTH_VIEW==='createSchool') return renderCreateSchoolForm();
+  if(AUTH_VIEW==='signupTeacher') return renderTeacherSignupSlot();
+  if(AUTH_VIEW==='signupParent') return renderParentSignupSlot();
+  if(AUTH_VIEW==='founderLogin') return renderFounderLoginForm();
+  if(AUTH_VIEW==='founderRecovery') return renderFounderRecoveryForm();
+  if(AUTH_VIEW==='schoolRecovery') return renderSchoolRecoveryForm();
+  return `
+  <div class="auth-wrap"><div class="auth-box">
+    <div style="text-align:center;margin-bottom:6px;">
+      <div class="school-name-big" style="font-size:22px;">CT-E <span style="color:var(--gold)">SOLUTIONS</span></div>
+      <div class="small">School Report System</div>
+    </div>
+    <div class="auth-tabs" style="margin-top:16px;">
+      <button class="${loginRole==='admin'?'active':''}" data-action="setRole:admin">Owner/Admin</button>
+      <button class="${loginRole==='teacher'?'active':''}" data-action="setRole:teacher">Teacher</button>
+      <button class="${loginRole==='parent'?'active':''}" data-action="setRole:parent">Parent</button>
+    </div>
+    <form data-form="login" novalidate>
+      <input type="hidden" name="role" value="${loginRole}">
+      <label>Username</label><input name="username" required autocomplete="username">
+      <label>Password</label><input name="password" type="password" required>
+      <button class="btn" style="width:100%;margin-top:16px;padding:12px;">Sign in</button>
+    </form>
+    <p id="loginErr" style="color:var(--danger);font-size:13px;margin-top:8px;"></p>
+    ${loginRole!=='parent' ? `<p class="small" style="text-align:center;margin-top:6px;"><a href="#" data-action="gotoSchoolRecovery">Forgot your password${loginRole==='admin'?' or owner code':''}?</a></p>` : ''}
+    <hr style="margin:16px 0;border:none;border-top:1px solid #e2e8f0;">
+    <div style="text-align:center;font-size:13px;" class="small">
+      <div style="margin-bottom:6px;">New here?</div>
+      <div class="flex" style="justify-content:center;">
+        <a href="#" data-action="gotoTeacherSignup" class="btn-outline" style="padding:8px 12px;text-decoration:none;font-size:12px;">Teacher sign-up</a>
+        <a href="#" data-action="gotoParentSignup" class="btn-outline" style="padding:8px 12px;text-decoration:none;font-size:12px;">Parent sign-up</a>
+      </div>
+      <div style="margin-top:12px;">Setting up a new school? <a href="#" data-action="gotoCreateSchool">Register your school</a></div>
+      <div style="margin-top:10px;"><a href="#" data-action="gotoFounderLogin" style="color:var(--muted);">CT-E SOLUTIONS founder sign-in</a></div>
+    </div>
+  </div></div>`;
+}
+function renderFounderLoginForm(){
+  return `
+  <div class="auth-wrap"><div class="auth-box">
+    <div class="school-name-big" style="font-size:20px;text-align:center;">Founder Sign-In</div>
+    <form data-form="founderLogin" novalidate style="margin-top:14px;">
+      <label>Username</label><input name="username" required>
+      <label>Password</label><input name="password" type="password" required>
+      <button class="btn" style="width:100%;margin-top:16px;padding:12px;">Sign in</button>
+    </form>
+    <p id="loginErr" style="color:var(--danger);font-size:13px;margin-top:8px;"></p>
+    <p class="small" style="text-align:center;margin-top:12px;"><a href="#" data-action="gotoFounderRecovery">Forgot your password or founder code?</a></p>
+    <p class="small" style="text-align:center;margin-top:6px;"><a href="#" data-action="gotoLogin">Back</a></p>
+  </div></div>`;
+}
+function renderFounderRecoveryForm(){
+  return `
+  <div class="auth-wrap"><div class="auth-box">
+    <div class="school-name-big" style="font-size:20px;text-align:center;">Recover Founder Account</div>
+    <div class="note" style="margin-top:10px;">Enter your founder username and your recovery code to set a new password and founder code.</div>
+    <form data-form="founderRecovery" novalidate style="margin-top:14px;">
+      <label>Founder username</label><input name="username" required>
+      <label>Recovery code</label><input name="recovery" required>
+      <label>New password</label><input name="newPassword" type="password" required minlength="4">
+      <label>New founder code</label><input name="newCode" required minlength="4">
+      <label>New recovery code (leave blank to keep your current one)</label><input name="newRecovery">
+      <button class="btn" style="width:100%;margin-top:16px;padding:12px;">Submit — reset and sign in</button>
+    </form>
+    <p id="loginErr" style="color:var(--danger);font-size:13px;margin-top:8px;"></p>
+    <p class="small" style="text-align:center;margin-top:12px;"><a href="#" data-action="gotoFounderLogin">Back to sign-in</a></p>
+  </div></div>`;
+}
+function renderSchoolRecoveryForm(){
+  const role = loginRole==='parent' ? 'admin' : loginRole;
+  return `
+  <div class="auth-wrap"><div class="auth-box">
+    <div class="school-name-big" style="font-size:20px;text-align:center;">Recover Your Account</div>
+    <div class="note" style="margin-top:10px;">This only works if a recovery code was set on the account beforehand. ${role==='admin'?'If your school never set one, contact CT-E SOLUTIONS.':"If you never set one, ask your school's owner/admin to help — they can create you a fresh login from Staff &amp; Parent Accounts."}</div>
+    <form data-form="schoolRecovery" novalidate style="margin-top:14px;">
+      <label>Account type</label>
+      <select name="role">
+        <option value="admin" ${role==='admin'?'selected':''}>Owner/Admin</option>
+        <option value="teacher" ${role==='teacher'?'selected':''}>Teacher</option>
+      </select>
+      <label>Username</label><input name="username" required>
+      <label>Recovery code</label><input name="recovery" required>
+      <label>New password</label><input name="newPassword" type="password" required minlength="4">
+      <label>New recovery code (leave blank to keep your current one)</label><input name="newRecovery">
+      <button class="btn" style="width:100%;margin-top:16px;padding:12px;">Submit — reset and sign in</button>
+    </form>
+    <p id="loginErr" style="color:var(--danger);font-size:13px;margin-top:8px;"></p>
+    <p class="small" style="text-align:center;margin-top:12px;"><a href="#" data-action="gotoLogin">Back to sign in</a></p>
+  </div></div>`;
+}
+function renderCreateSchoolForm(){
+  return `
+  <div class="auth-wrap"><div class="auth-box">
+    <div class="school-name-big" style="font-size:20px;text-align:center;">Register Your School</div>
+    <div class="note" style="margin-top:10px;">Your school will be <b>pending</b> until the CT-E SOLUTIONS founder approves it.</div>
+    <form data-form="createSchool" novalidate style="margin-top:12px;">
+      <label>School name</label><input name="schoolName" required>
+      <label>Address</label><input name="address">
+      <label>Phone contact</label><input name="phone">
+      <label>Email</label><input name="email" type="email">
+      <label>Motto (optional)</label><input name="motto">
+      <label>Headteacher's full name</label><input name="headteacher" required>
+      <hr style="margin:14px 0;border:none;border-top:1px solid #e2e8f0;">
+      <label>Owner (admin) username</label><input name="username" required>
+      <label>Owner (admin) password</label><input name="password" type="password" required minlength="4">
+      <label>Private owner code</label><input name="ownerCode" required minlength="4">
+      <label>Recovery code (optional)</label><input name="recovery">
+      <p class="small">Set this if you want a self-service way to reset your password/owner code later without contacting CT-E SOLUTIONS. You can also add or change it anytime from Change Password once signed in.</p>
+      <button class="btn" style="width:100%;margin-top:16px;padding:12px;">Submit school for approval</button>
+    </form>
+    <p class="small" style="text-align:center;margin-top:12px;"><a href="#" data-action="gotoLogin">Back to sign in</a></p>
+  </div></div>`;
+}
+function renderTeacherSignupSlot(){
+  const activeSchools = REGISTRY.filter(r=>r.status==='active');
+  return `
+  <div class="auth-wrap"><div class="auth-box">
+    <div class="school-name-big" style="font-size:20px;text-align:center;">Teacher Sign-Up</div>
+    <div class="note">Your account will be pending until your school's owner approves it.</div>
+    <form data-form="signupTeacher" novalidate style="margin-top:12px;">
+      <label>School</label><select name="schoolId" required><option value="">-- select --</option>${activeSchools.map(r=>`<option value="${r.id}">${esc(r.name)}</option>`).join('')}</select>
+      <label>Full name</label><input name="name" required>
+      <label>Username</label><input name="username" required>
+      <label>Password</label><input name="password" type="password" required minlength="4">
+      <label>Recovery code (optional)</label><input name="recovery">
+      <p class="small">Set this so you can reset your own password later if you forget it, without waiting on your school owner.</p>
+      <button class="btn" style="width:100%;margin-top:16px;padding:12px;">Submit sign-up request</button>
+    </form>
+    <p class="small" style="text-align:center;margin-top:12px;"><a href="#" data-action="gotoLogin">Back to sign in</a></p>
+  </div></div>`;
+}
+function renderParentSignupSlot(){
+  const activeSchools = REGISTRY.filter(r=>r.status==='active');
+  return `
+  <div class="auth-wrap"><div class="auth-box">
+    <div class="school-name-big" style="font-size:20px;text-align:center;">Parent Sign-Up</div>
+    <div class="note">Your account will be pending until the school owner approves it.</div>
+    <form data-form="signupParent" novalidate style="margin-top:12px;">
+      <label>School</label><select name="schoolId" required><option value="">-- select --</option>${activeSchools.map(r=>`<option value="${r.id}">${esc(r.name)}</option>`).join('')}</select>
+      <label>Full name</label><input name="name" required>
+      <label>Child's admission number</label><input name="childAdmNo" required>
+      <label>Username</label><input name="username" required>
+      <label>Password</label><input name="password" type="password" required minlength="4">
+      <button class="btn" style="width:100%;margin-top:16px;padding:12px;">Submit sign-up request</button>
+    </form>
+    <p class="small" style="text-align:center;margin-top:12px;"><a href="#" data-action="gotoLogin">Back to sign in</a></p>
+  </div></div>`;
+}
+
+/* ============================================================
+   9. SCHOOL APP SHELL
+   ============================================================ */
+function renderShell(){
+  const nav = {
+    admin: [['dashboard','Dashboard'],['schoolinfo','School Info & Logo'],['classes','Classes'],['accounts','Staff & Parent Accounts'],
+      ['students','Students'],['assignsubjects','Assign Subjects'],['olevel','O-Level Extra Subjects'],['grading','Grading Setup'],
+      ['promote','Promote Students'],['ascores','Enter / Download Scores'],['marksheets','Mark Sheets'],['classanalysis','Class Analysis'],['reports','Report Cards'],['password','Change Password']],
+    teacher: [['tdash','Dashboard'],['tscores','Enter Scores'],['marksheets','Mark Sheets'],['treports','View Report Cards'],['password','Change Password']],
+    parent: [['pdash','My Child'],['preport','Report Card'],['password','Change Password']]
+  }[CUR.role];
+  const view = (VIEW.name==='boot' || !nav.some(n=>n[0]===VIEW.name)) ? nav[0][0] : VIEW.name;
+  return `
+  <div class="topbar">
+    <div class="brand">CT-E <span>SOLUTIONS</span> <span class="small" style="color:#cfe0f2;font-weight:400;">— ${esc(DB.info.schoolName)}</span></div>
+    <div class="flex"><span class="badge-role">${CUR.role}</span><span>${esc(CUR.name)}</span>
+    <button class="btn-outline" style="padding:6px 12px;" data-action="logout">Log out</button></div>
+  </div>
+  <div class="layout">
+    <div class="sidebar">${nav.map(([k,l])=>`<a href="#" class="${view===k?'active':''}" data-action="nav:${k}">${l}</a>`).join('')}</div>
+    <div class="main" id="mainArea">${renderView(view)}</div>
+  </div>`;
+}
+function renderView(view){
+  try{
+    switch(view){
+      case 'dashboard': return adminDashboard();
+      case 'schoolinfo': return schoolInfoView();
+      case 'classes': return classesView();
+      case 'accounts': return accountsView();
+      case 'students': return studentsView();
+      case 'assignsubjects': return assignSubjectsView();
+      case 'olevel': return oLevelSubjectsView();
+      case 'grading': return gradingView();
+      case 'promote': return promoteView();
+      case 'reports': return reportsListView();
+      case 'password': return passwordView();
+      case 'ascores': return scoresEntryView(DB.assignments);
+      case 'marksheets': return marksheetsListView();
+      case 'classanalysis': return classAnalysisView();
+      case 'tdash': return teacherDashboard();
+      case 'tscores': return scoresEntryView(DB.assignments.filter(a=>a.teacherUsername===CUR.username));
+      case 'treports': return reportsListView();
+      case 'pdash': return parentDashboard();
+      case 'preport': return parentReportView();
+      default: return '<p>Not found.</p>';
+    }
+  }catch(e){ console.error(e); return '<p>Something went wrong rendering this page: '+esc(e.message)+'</p>'; }
+}
+
+/* ---------- Admin: Dashboard ---------- */
+function adminDashboard(){
+  const i = DB.info;
+  return `
+  <h2>Welcome, ${esc(CUR.name)}</h2>
+  <div class="grid3">
+    <div class="card"><div class="small">CLASSES</div><h1 style="margin:4px 0;">${DB.classes.length}</h1></div>
+    <div class="card"><div class="small">STUDENTS</div><h1 style="margin:4px 0;">${DB.students.length}</h1></div>
+    <div class="card"><div class="small">TERM / YEAR</div><h1 style="margin:4px 0;">${esc(i.currentTerm||'—')} / ${esc(String(i.currentYear||''))}</h1></div>
+  </div>
+  <div class="card">
+    <h3>Term settings</h3>
+    <p class="small">These show automatically on every report card.</p>
+    <form data-form="setTerm">
+      <div class="grid2">
+        <div><label>Term</label><select name="term"><option ${i.currentTerm==='Term 1'?'selected':''}>Term 1</option><option ${i.currentTerm==='Term 2'?'selected':''}>Term 2</option><option ${i.currentTerm==='Term 3'?'selected':''}>Term 3</option></select></div>
+        <div><label>Year</label><input name="year" value="${esc(String(i.currentYear||new Date().getFullYear()))}"></div>
+      </div>
+      <div class="grid2">
+        <div><label>Term ends</label><input type="date" name="termEndDate" value="${esc(i.termEndDate||'')}"></div>
+        <div><label>Next term begins</label><input type="date" name="nextTermBeginDate" value="${esc(i.nextTermBeginDate||'')}"></div>
+      </div>
+      <button class="btn" style="margin-top:14px;">Submit — save term settings</button>
+    </form>
+  </div>
+  <div class="card">
+    <h3>Backup & Restore</h3>
+    <p class="small">Your data lives in a shared online database, not in this browser — but it's still smart to keep your own copy. Download a full backup file regularly (e.g. weekly, or right after entering a big batch of scores) and keep it somewhere safe, like email-to-self, Google Drive, or a USB stick.</p>
+    <button class="btn-outline" data-action="exportBackup">Download full backup (.json)</button>
+    <hr style="margin:18px 0;border:none;border-top:1px solid var(--line);">
+    <h4 style="margin:0 0 6px;">Restore from a backup file</h4>
+    <p class="small" style="color:var(--danger);">This replaces ALL current school data (students, classes, scores, accounts, everything) with what's in the file. Only do this if you're sure — e.g. recovering after a mistake.</p>
+    <form data-form="restoreBackup">
+      <input type="file" name="backupFile" accept="application/json,.json" required>
+      <button class="btn" style="margin-top:10px;">Submit — restore from this file</button>
+    </form>
+  </div>`;
+}
+
+/* ---------- Admin: School info ---------- */
+function schoolInfoView(){
+  const i = DB.info;
+  return `
+  <h2>School Info & Logo</h2>
+  <div class="card">
+    <form data-form="schoolInfo">
+      <div class="flex">
+        ${i.logo?`<img src="${i.logo}" class="photo-thumb" style="width:80px;height:80px;">`:''}
+        <div><label>Upload / change school logo</label><input type="file" name="logo" accept="image/*"></div>
+      </div>
+      <label>School name</label><input name="schoolName" value="${esc(i.schoolName)}" required>
+      <div class="grid2">
+        <div><label>Address</label><input name="address" value="${esc(i.address||'')}"></div>
+        <div><label>Phone</label><input name="phone" value="${esc(i.phone||'')}"></div>
+      </div>
+      <div class="grid2">
+        <div><label>Email</label><input name="email" type="email" value="${esc(i.email||'')}"></div>
+        <div><label>Motto</label><input name="motto" value="${esc(i.motto||'')}"></div>
+      </div>
+      <label>Headteacher's full name</label><input name="headteacher" value="${esc(i.headteacher||'')}" required>
+      <button class="btn" style="margin-top:16px;">Save changes</button>
+    </form>
+  </div>`;
+}
+
+/* ---------- Admin: Classes ---------- */
+function classesView(){
+  return `
+  <h2>Classes</h2>
+  <div class="card">
+    <form data-form="addClass">
+      <div class="grid3">
+        <div><label>Class name</label><input name="name" placeholder="e.g. S.3 East" required></div>
+        <div><label>Level</label><select name="level" id="clsLevel"><option value="O">O-Level</option><option value="A">A-Level</option></select></div>
+        <div id="formWrap"><label>Form</label><select name="form"><option>S.1</option><option>S.2</option><option>S.3</option><option>S.4</option></select></div>
+      </div>
+      <div class="grid2">
+        <div><label>Stream (optional)</label><input name="stream" placeholder="e.g. East"></div>
+        <div><label>Class teacher</label><select name="classTeacher"><option value="">-- none yet --</option>
+          ${DB.accounts.filter(a=>a.role==='teacher').map(t=>`<option value="${t.username}">${esc(t.name)}</option>`).join('')}
+        </select></div>
+      </div>
+      <button class="btn" style="margin-top:12px;">Submit — add class</button>
+    </form>
+  </div>
+  <div class="card">
+    <table class="data-table"><tr><th>Class</th><th>Level</th><th>Stream</th><th>Class Teacher</th><th>Students</th><th>Action</th></tr>
+    ${DB.classes.map(c=>{
+      const t = DB.accounts.find(a=>a.username===c.classTeacher);
+      const count = DB.students.filter(s=>s.classId===c.id).length;
+      return `<tr><td>${esc(c.name)}</td><td>${c.level==='O'?'O-Level '+esc(c.form||''):'A-Level'}</td><td>${esc(c.stream||'—')}</td><td>${t?esc(t.name):'—'}</td><td>${count}</td>
+      <td><button class="btn-danger" data-action="delClass:${c.id}">Remove</button></td></tr>`;
+    }).join('') || '<tr><td colspan="6">No classes yet.</td></tr>'}
+    </table>
+  </div>`;
+}
+
+/* ---------- Admin: Accounts ---------- */
+function accountsView(){
+  const pending = DB.accounts.filter(a=>a.role!=='admin' && a.status==='pending');
+  const others = DB.accounts.filter(a=>a.role!=='admin' && a.status!=='pending');
+  return `
+  <h2>Staff & Parent Accounts</h2>
+  <div class="note">Self sign-ups land here as <b>pending</b> until you approve them with your private owner code. You can also close any account at any time.</div>
+  <div class="card" style="margin-top:14px;">
+    <h3>Create account directly (auto-active)</h3>
+    <form data-form="createAccount">
+      <div class="grid2">
+        <div><label>Role</label><select name="role" id="roleSel"><option value="teacher">Teacher</option><option value="parent">Parent</option></select></div>
+        <div><label>Full name</label><input name="name" required></div>
+      </div>
+      <div class="grid2">
+        <div><label>Username</label><input name="username" required></div>
+        <div><label>Password</label><input name="password" type="password" required minlength="4"></div>
+      </div>
+      <div id="parentLinkWrap"><label>Link to student (for parents)</label>
+        <select name="studentId"><option value="">-- select student --</option>
+        ${DB.students.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select>
+      </div>
+      <div id="teacherRecoveryWrap"><label>Recovery code (optional)</label><input name="recovery">
+        <p class="small">Lets this teacher reset their own password later without going through you.</p>
+      </div>
+      <button class="btn" style="margin-top:14px;">Submit — create account</button>
+    </form>
+  </div>
+  <div class="card"><h3>Pending approval (${pending.length})</h3>
+    <table class="data-table"><tr><th>Name</th><th>Username</th><th>Role</th><th>Linked</th><th>Action</th></tr>
+    ${pending.map(a=>`<tr><td>${esc(a.name)}</td><td>${esc(a.username)}</td><td>${a.role}</td>
+      <td>${a.role==='parent'?(a.studentId?esc((DB.students.find(s=>s.id===a.studentId)||{}).name||'—'):`<span style="color:var(--danger);">no match "${esc(a.pendingAdmNo||'')}"</span>`):'—'}</td>
+      <td class="flex"><button class="btn" data-action="approveAcc:${a.username}">Approve</button><button class="btn-danger" data-action="rejectAcc:${a.username}">Reject</button></td></tr>`).join('') || '<tr><td colspan="5">No pending requests.</td></tr>'}
+    </table>
+  </div>
+  <div class="card"><h3>All staff & parent accounts</h3>
+    <table class="data-table"><tr><th>Name</th><th>Username</th><th>Role</th><th>Status</th><th>Linked</th><th>Action</th></tr>
+    ${others.map(a=>`<tr><td>${esc(a.name)}</td><td>${esc(a.username)}</td><td>${a.role}</td>
+      <td>${a.status==='closed'?'<span style="color:var(--danger);font-weight:700;">closed</span>':'<span style="color:var(--good);font-weight:700;">active</span>'}</td>
+      <td>${a.role==='parent'?esc((DB.students.find(s=>s.id===a.studentId)||{}).name||'—'):'—'}</td>
+      <td class="flex">${a.status==='closed'?`<button class="btn-outline" data-action="reopenAcc:${a.username}">Reopen</button>`:`<button class="btn-danger" data-action="closeAcc:${a.username}">Close</button>`}${a.role==='teacher'?` <button class="btn-outline" data-action="resetAccPw:${a.username}">Reset password</button>`:''}</td></tr>`).join('') || '<tr><td colspan="6">No accounts yet.</td></tr>'}
+    </table>
+  </div>`;
+}
+
+/* ---------- Admin: Students ---------- */
+function studentsView(){
+  return `
+  <h2>Students</h2>
+  <div class="card">
+    <h3>Add student</h3>
+    <form data-form="addStudent">
+      <div class="flex"><div><label>Photo</label><input type="file" name="photo" accept="image/*"></div></div>
+      <div class="grid3">
+        <div><label>Full name</label><input name="name" required></div>
+        <div><label>Admission number</label><input name="admNo" required></div>
+        <div><label>Gender</label><select name="gender"><option>Male</option><option>Female</option></select></div>
+      </div>
+      <label>Class</label>
+      <select name="classId" id="stuClassSel" required><option value="">-- select --</option>
+      ${DB.classes.map(c=>`<option value="${c.id}" data-level="${c.level}" data-form="${c.form||''}">${esc(c.name)} (${c.level==='O'?'O-Level '+esc(c.form||''):'A-Level'})</option>`).join('')}
+      </select>
+      <div id="aLevelBlock" style="display:none;">
+        <label>Choose 3 principal subjects</label>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;">
+        ${A_OPTIONALS.map(s=>`<label style="text-transform:none;font-weight:400;display:flex;gap:6px;align-items:center;"><input type="checkbox" name="principals" value="${s}" style="width:auto;">${s}</label>`).join('')}
+        </div>
+        <p class="small">General Paper and the subsidiary (Maths/Computer) are assigned automatically.</p>
+      </div>
+      <div id="oLevelBlock" style="display:none;">
+        <p class="small">Compulsory subjects are assigned automatically based on the class form. Pick any other subjects below:</p>
+        <div id="oOptWrap" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;"></div>
+      </div>
+      <div class="grid2">
+        <div><label>Fees balance</label><input name="feesBalance" type="number" step="0.01" placeholder="0"></div>
+        <div><label>Next term fees</label><input name="nextTermFees" type="number" step="0.01" placeholder="0"></div>
+      </div>
+      <button class="btn" style="margin-top:10px;">Submit — add student</button>
+    </form>
+  </div>
+  <div class="card">
+    <h3>Bulk upload a class list</h3>
+    <p class="small">Upload a Word document (.docx) or paste a list — either way, every student here is added to the <b>one class</b> you pick below, so choose a class that shares one set of subjects / combination. For A-Level, tick the 3 principal subjects once and they're applied to the whole batch — this is how you add a group of students who are all in the same combination, to any class.</p>
+    <form data-form="bulkAddStudents">
+      <label>Class</label>
+      <select name="classId" id="bulkClassSel" required><option value="">-- select --</option>
+      ${DB.classes.map(c=>`<option value="${c.id}" data-level="${c.level}" data-form="${c.form||''}">${esc(c.name)} (${c.level==='O'?'O-Level '+esc(c.form||''):'A-Level'})</option>`).join('')}
+      </select>
+      <div id="bulkALevelBlock" style="display:none;">
+        <label>Choose 3 principal subjects (applied to every student in this batch)</label>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;">
+        ${A_OPTIONALS.map(s=>`<label style="text-transform:none;font-weight:400;display:flex;gap:6px;align-items:center;"><input type="checkbox" name="principals" value="${s}" style="width:auto;">${s}</label>`).join('')}
+        </div>
+        <p class="small">General Paper and the subsidiary (Maths/Computer) are assigned automatically.</p>
+      </div>
+      <div id="bulkOLevelBlock" style="display:none;">
+        <p class="small">Compulsory subjects are assigned automatically based on the class form. Pick any other subjects (applied to every student in this batch):</p>
+        <div id="bulkOOptWrap" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;"></div>
+      </div>
+      <label>Upload Word document (.docx)</label>
+      <input type="file" name="wordFile" id="bulkWordFile" accept=".docx">
+      <p class="small" id="bulkWordStatus">Works best with a table of three columns — <b>Name</b>, <b>Admission Number</b>, <b>Sex</b> — one student per row (also accepts a plain list, one student per line). The document is read on this device only, then loaded into the editable list below for you to check before submitting. Header rows like "Name / Admission No / Sex" are skipped automatically.</p>
+      <label>Student list ${'\u2014'} paste directly, or let it fill in from the Word document above</label>
+      <textarea name="bulkList" id="bulkListArea" rows="8" placeholder="Nakato Sarah, 2201, F&#10;Okello James, 2202, M&#10;Amina Nabirye, 2203" required></textarea>
+      <button class="btn" style="margin-top:10px;">Submit — add all students</button>
+    </form>
+  </div>
+  <div class="card">
+    <table class="data-table"><tr><th>Photo</th><th>Name</th><th>Adm No</th><th>Class</th><th>Combination / Subjects</th><th>Action</th></tr>
+    ${DB.students.map(s=>{
+      const cls = DB.classes.find(c=>c.id===s.classId);
+      return `<tr><td>${s.photo?`<img src="${s.photo}" class="photo-thumb">`:'—'}</td><td>${esc(s.name)}</td><td>${esc(s.admNo)}</td>
+      <td>${cls?esc(cls.name):'—'}</td><td>${esc(comboLabel(s,cls))}</td>
+      <td><button class="btn-danger" data-action="delStudent:${s.id}">Remove</button></td></tr>`;
+    }).join('') || '<tr><td colspan="6">No students yet.</td></tr>'}
+    </table>
+  </div>`;
+}
+
+/* ---------- Admin: O-Level extra subjects ---------- */
+function oLevelSubjectsView(){
+  const extra = DB.info.oExtraSubjects || [];
+  return `
+  <h2>O-Level Extra Subjects</h2>
+  <div class="note">Base O-Level subjects are fixed to the syllabus you specified. Add any additional subjects your school offers below.</div>
+  <div class="card" style="margin-top:14px;">
+    <form data-form="addOSubject" class="flex">
+      <div style="flex:2;"><label>New subject name</label><input name="subjectName" placeholder="e.g. TECHNICAL DRAWING" required></div>
+      <div style="align-self:end;"><button class="btn">Submit — add</button></div>
+    </form>
+  </div>
+  <div class="card">
+    <h3>Base compulsory (S.1 & S.2)</h3><p>${O_LOWER_COMPULSORY.map(s=>`<span class="chip">${s}</span>`).join('')}</p>
+    <h3>Base compulsory (S.3 & S.4)</h3><p>${O_UPPER_COMPULSORY.map(s=>`<span class="chip">${s}</span>`).join('')}</p>
+    <h3>Base optional</h3><p>${O_OPTIONAL_BASE.map(s=>`<span class="chip">${s}</span>`).join('')}</p>
+    <h3>Your added subjects</h3>
+    <p>${extra.length? extra.map(s=>`<span class="chip">${esc(s)} <span data-action="delOSubject:${encodeURIComponent(s)}" style="cursor:pointer;color:var(--danger);font-weight:800;">&times;</span></span>`).join('') : '<span class="small">None added yet.</span>'}</p>
+  </div>`;
+}
+
+/* ---------- Admin: Assign subjects ---------- */
+function assignSubjectsView(){
+  const subs = allSubjects();
+  return `
+  <h2>Assign Subjects to Teachers</h2>
+  <div class="note">A teacher can be assigned many subjects, many papers, and many classes.</div>
+  <div class="card" style="margin-top:14px;">
+    <form data-form="assignSubject">
+      <div class="grid2">
+        <div><label>Teacher</label><select name="teacherUsername" required>
+          ${DB.accounts.filter(a=>a.role==='teacher').map(t=>`<option value="${t.username}">${esc(t.name)}</option>`).join('') || '<option value="">-- add a teacher account first --</option>'}
+        </select></div>
+        <div><label>Class</label><select name="classId" required>
+          ${DB.classes.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('') || '<option value="">-- add a class first --</option>'}
+        </select></div>
+      </div>
+      <div class="grid2">
+        <div><label>Subject</label><select name="subject" required>${subs.map(s=>`<option value="${s}">${s}</option>`).join('')}</select></div>
+        <div><label>Papers taught (e.g. 1,2)</label><input name="papers" placeholder="1,2" required></div>
+      </div>
+      <button class="btn" style="margin-top:14px;">Submit — assign</button>
+    </form>
+  </div>
+  <div class="card">
+    <table class="data-table"><tr><th>Teacher</th><th>Class</th><th>Subject</th><th>Papers</th><th>Action</th></tr>
+    ${DB.assignments.map(a=>{
+      const t = DB.accounts.find(x=>x.username===a.teacherUsername); const c = DB.classes.find(x=>x.id===a.classId);
+      return `<tr><td>${t?esc(t.name):'—'}</td><td>${c?esc(c.name):'—'}</td><td>${esc(a.subject)}</td><td>${esc(a.papers.join(', '))}</td>
+      <td><button class="btn-danger" data-action="delAssign:${a.id}">Remove</button></td></tr>`;
+    }).join('') || '<tr><td colspan="5">No assignments yet.</td></tr>'}
+    </table>
+  </div>`;
+}
+
+/* ---------- Admin: Grading setup ---------- */
+function gradingView(){
+  const b = DB.bands||DEFAULT_A_BANDS, ob = DB.obands||DEFAULT_O_BANDS;
+  return `
+  <h2>Grading Setup</h2>
+  <div class="note">A-Level points are fixed: A=6, B=5, C=4, D=3, E=2, O=1 (General Paper & Subsidiary only — pass/fail), F=0.
+  O-Level has no points, only A–E descriptors. Both banding tables below are editable.</div>
+  <div class="card" style="margin-top:14px;">
+    <h3>A-Level bands (%)</h3>
+    <form data-form="saveBands">
+      <div class="grid3">
+      ${['A','B','C','D','E'].map(g=>`<div><label>${g} min–max</label><div class="flex"><input name="${g}min" value="${b[g][0]}"><input name="${g}max" value="${b[g][1]}"></div></div>`).join('')}
+      </div>
+      <button class="btn" style="margin-top:14px;">Submit — save A-Level bands</button>
+    </form>
+  </div>
+  <div class="card">
+    <h3>O-Level bands (%)</h3>
+    <form data-form="saveOBands">
+      <div class="grid3">
+      ${['A','B','C','D','E'].map(g=>`<div><label>${g} min–max</label><div class="flex"><input name="${g}min" value="${ob[g][0]}"><input name="${g}max" value="${ob[g][1]}"></div></div>`).join('')}
+      </div>
+      <button class="btn" style="margin-top:14px;">Submit — save O-Level bands</button>
+    </form>
+  </div>
+  <div class="card">
+    <h3>Assessment weighting</h3>
+    <p class="small">Fixed by the report card: <b>AOI (continuous assessment) is out of 20</b> and <b>End of Term is out of 80</b>, for every subject, O-Level and A-Level alike (20 + 80 = 100). Teachers set the maximum a test was actually marked out of when they enter scores, and the system automatically rescales it onto this /20 or /80 report-card scale — so a test marked out of 30, or out of 50, still lands correctly on the report card.</p>
+  </div>
+  <div class="card"><h3>Comment key</h3>
+    <table class="data-table"><tr>${Object.keys(GRADE_COMMENT).map(g=>`<th>${g}</th>`).join('')}</tr>
+    <tr>${Object.values(GRADE_COMMENT).map(c=>`<td>${c}</td>`).join('')}</tr></table>
+  </div>`;
+}
+
+/* ---------- Admin: Promote ---------- */
+function promoteView(){
+  return `
+  <h2>Promote Students</h2>
+  <div class="card">
+    <form data-form="promote">
+      <label>From class</label><select name="fromClass" required><option value="">-- select --</option>${DB.classes.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select>
+      <label>Promote to class</label><select name="toClass" required><option value="">-- select --</option>${DB.classes.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select>
+      <p class="small">Moves every student in "From class" into "Promote to class". Score history is kept, tagged to the term/year it was entered in.</p>
+      <button class="btn" style="margin-top:10px;">Submit — promote class</button>
+    </form>
+  </div>`;
+}
+
+/* ---------- Reports list (admin & teacher) ---------- */
+function reportsListView(){
+  const isTeacher = CUR.role==='teacher';
+  const myAssignments = isTeacher ? DB.assignments.filter(a=>a.teacherUsername===CUR.username) : DB.assignments;
+  const classIds = [...new Set(myAssignments.map(a=>a.classId))];
+  const visibleClasses = isTeacher ? DB.classes.filter(c=>classIds.includes(c.id)) : DB.classes;
+  return `
+  <h2>Report Cards</h2>
+  <div class="card">
+    <label>Filter by class</label>
+    <select onchange="filterClass(this.value)">
+      <option value="">-- all classes --</option>
+      ${visibleClasses.map(c=>`<option value="${c.id}" ${VIEW.params.classId===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}
+    </select>
+    <div class="flex" style="margin-top:12px;">
+      <button class="btn-gold" data-action="bulkPdf:${VIEW.params.classId||''}"><b>Download class as PDF (bulk)</b></button>
+    </div>
+  </div>
+  <div class="card">
+    <table class="data-table"><tr><th>Name</th><th>Class</th><th>Combination/Subjects</th><th>Action</th></tr>
+    ${DB.students.filter(s=>!VIEW.params.classId || s.classId===VIEW.params.classId)
+      .filter(s=> !isTeacher || classIds.includes(s.classId))
+      .map(s=>{
+      const cls = DB.classes.find(c=>c.id===s.classId);
+      return `<tr><td>${esc(s.name)}</td><td>${cls?esc(cls.name):'—'}</td><td>${esc(comboLabel(s,cls))}</td>
+      <td><button class="btn-outline" data-action="viewReport:${s.id}">Open report card</button></td></tr>`;
+    }).join('') || '<tr><td colspan="4">No students found.</td></tr>'}
+    </table>
+  </div>`;
+}
+function filterClass(v){ VIEW.params.classId=v||null; render(); }
+
+/* ---------- Mark Sheets (blank download / integrated view) ---------- */
+function marksheetGroups(pool){
+  const map = new Map();
+  pool.forEach(a=>{ const key=a.classId+'||'+a.subject; if(!map.has(key)) map.set(key,{classId:a.classId, subject:a.subject}); });
+  return [...map.values()];
+}
+function marksheetsListView(){
+  const pool = CUR.role==='admin' ? DB.assignments : DB.assignments.filter(a=>a.teacherUsername===CUR.username);
+  const groups = marksheetGroups(pool);
+  return `
+  <h2>Mark Sheets</h2>
+  <div class="note">An integrated mark sheet lists every test and exam recorded for a subject in a class, side by side for every student — handy for spotting missing marks or reviewing a subject at a glance. You can also download a blank sheet for a specific test from the "Enter Scores" page.</div>
+  <div class="card" style="margin-top:14px;">
+    <table class="data-table"><tr><th>Class</th><th>Subject</th><th>Action</th></tr>
+    ${groups.map(g=>{
+      const cls = DB.classes.find(c=>c.id===g.classId);
+      return `<tr><td>${cls?esc(cls.name):'—'}</td><td>${esc(g.subject)}</td><td><button class="btn-outline" data-action="openMarksheet:${g.classId}:${encodeURIComponent(g.subject)}">Open mark sheet</button></td></tr>`;
+    }).join('') || `<tr><td colspan="3">${CUR.role==='admin'?'No subject assignments yet.':"You haven't been assigned any subjects yet."}</td></tr>`}
+    </table>
+  </div>`;
+}
+// Every teacher assigned to a class+subject may keep their own roster (a.studentIds).
+// The integrated view's roster is the union of all of those, plus anyone still
+// eligible for the subject who hasn't been placed on a roster yet.
+function marksheetRoster(classId, subject){
+  const cls = DB.classes.find(c=>c.id===classId);
+  const asns = DB.assignments.filter(a=>a.classId===classId && a.subject===subject);
+  const rosterIds = new Set();
+  let anyRosterSet = false;
+  asns.forEach(a=>{ if(Array.isArray(a.studentIds)){ anyRosterSet=true; a.studentIds.forEach(id=>rosterIds.add(id)); } });
+  const students = anyRosterSet
+    ? DB.students.filter(s=>s.classId===classId && (rosterIds.has(s.id) || studentSubjects(s,cls).includes(subject)))
+    : DB.students.filter(s=>s.classId===classId && studentSubjects(s,cls).includes(subject));
+  return {cls, students};
+}
+function marksheetColumns(students, subject){
+  const term = DB.info.currentTerm, year = DB.info.currentYear;
+  const seen = new Map();
+  students.forEach(s=>{
+    DB.scores.filter(sc=>sc.studentId===s.id && sc.subject===subject && sc.term===term && sc.year===year).forEach(sc=>{
+      const key = sc.paper+'||'+sc.kind+'||'+(sc.kind==='AOI'?sc.label:'');
+      if(!seen.has(key)) seen.set(key, {paper:sc.paper, kind:sc.kind, label:sc.label||''});
+    });
+  });
+  const cols = [...seen.values()];
+  cols.sort((x,y)=>{
+    if(String(x.paper)!==String(y.paper)) return String(x.paper).localeCompare(String(y.paper), undefined, {numeric:true});
+    if(x.kind!==y.kind) return x.kind==='AOI' ? -1 : 1;
+    return (x.label||'').localeCompare(y.label||'');
+  });
+  return cols;
+}
+function scoreCellFor(studentId, subject, col, term, year){
+  return DB.scores.find(sc=>sc.studentId===studentId && sc.subject===subject && sc.paper==col.paper && sc.kind===col.kind && (col.kind!=='AOI' || sc.label===col.label) && sc.term===term && sc.year===year);
+}
+function integratedMarksheetView(classId, subject){
+  if(!classId || !subject) return '<p>Choose a class and subject from Mark Sheets.</p>';
+  const {cls, students} = marksheetRoster(classId, subject);
+  if(!cls) return '<p>Class not found.</p>';
+  const cols = marksheetColumns(students, subject);
+  const term = DB.info.currentTerm, year = DB.info.currentYear;
+  const colHeaders = cols.map(c=>`<th>P${esc(String(c.paper))} ${c.kind==='EOT'?'EOT':('AOI'+(c.label?': '+esc(c.label):''))}</th>`).join('');
+  const rowsHtml = students.map(s=>{
+    const bd = subjectBreakdown(s.id, subject, term, year);
+    const grade = bd.final===null ? '—' : gradeFor(subject, bd.final, cls.level);
+    const cells = cols.map(c=>{ const row = scoreCellFor(s.id, subject, c, term, year); return `<td>${row? esc(row.marks)+'/'+esc(row.max) : '—'}</td>`; }).join('');
+    return `<tr><td style="text-align:left;">${esc(s.name)}</td><td>${esc(s.admNo)}</td>${cells}<td>${bd.aoiAvg===null?'—':bd.aoiAvg.toFixed(1)}</td><td>${bd.eotAvg===null?'—':bd.eotAvg.toFixed(1)}</td><td>${bd.final===null?'—':bd.final.toFixed(1)}</td><td>${grade}</td></tr>`;
+  }).join('');
+  return `
+  <h2>Integrated Mark Sheet</h2>
+  <div class="card">
+    <div class="flex" style="justify-content:space-between;align-items:center;flex-wrap:wrap;">
+      <div><b>${esc(cls.name)}</b> — ${esc(subject)} — ${esc(term||'')}, ${esc(String(year||''))}</div>
+      <div class="flex">
+        <button class="btn-outline" data-action="dlIntegratedCsv:${classId}:${encodeURIComponent(subject)}">Download as CSV</button>
+        <button class="btn" onclick="window.print()">Print / Save as PDF</button>
+        <button class="btn-outline" data-action="nav:marksheets">Back to Mark Sheets</button>
+      </div>
+    </div>
+  </div>
+  <div id="printArea">
+  <div class="card" style="overflow:auto;">
+    ${cols.length || students.length ? `<table class="data-table"><tr><th>Student</th><th>Adm No</th>${colHeaders}<th>AOI Avg /${AOI_MAX}</th><th>EOT Avg /${EOT_MAX}</th><th>Final /100</th><th>Grade</th></tr>
+    ${rowsHtml || `<tr><td colspan="${5+cols.length}">No students on record for this subject yet.</td></tr>`}
+    </table>` : `<p class="small">No students or scores are on record yet for ${esc(subject)} in ${esc(cls.name)} this term.</p>`}
+  </div>
+  </div>`;
+}
+function csvEscape(v){
+  const s = (v===null||v===undefined)?'':String(v);
+  return /[",\r\n]/.test(s) ? '"'+s.replace(/"/g,'""')+'"' : s;
+}
+function parseCsvLine(line){
+  const out=[]; let cur=''; let inQ=false;
+  for(let i=0;i<line.length;i++){
+    const c=line[i];
+    if(inQ){
+      if(c==='"'){ if(line[i+1]==='"'){ cur+='"'; i++; } else inQ=false; }
+      else cur+=c;
+    } else {
+      if(c==='"') inQ=true;
+      else if(c===','){ out.push(cur); cur=''; }
+      else cur+=c;
+    }
+  }
+  out.push(cur);
+  return out.map(x=>x.trim());
+}
+function downloadCsv(filename, rows){
+  const csv = rows.map(r=>r.map(csvEscape).join(',')).join('\r\n');
+  const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url; link.download = filename;
+  document.body.appendChild(link); link.click(); document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+function downloadMarksheetCSV(assignId, paper, kind, label, max){
+  const a = DB.assignments.find(x=>x.id===assignId);
+  if(!a){ alert('Assignment not found.'); return; }
+  const cls = DB.classes.find(c=>c.id===a.classId);
+  const students = Array.isArray(a.studentIds)
+    ? DB.students.filter(s=>a.studentIds.includes(s.id))
+    : DB.students.filter(s=>s.classId===a.classId && studentSubjects(s,cls).includes(a.subject));
+  if(!students.length){ alert('No students on your list yet — select your students first.'); return; }
+  const rows = [['Admission No','Name','Marks (out of '+max+')']];
+  students.forEach(s=>{
+    let existing = '';
+    if(kind==='EOT'){
+      const row = DB.scores.find(sc=>sc.studentId===s.id && sc.subject===a.subject && sc.paper==paper && sc.kind==='EOT' && sc.term===DB.info.currentTerm && sc.year===DB.info.currentYear);
+      if(row) existing = row.marks;
+    } else {
+      const row = DB.scores.find(sc=>sc.studentId===s.id && sc.subject===a.subject && sc.paper==paper && sc.kind==='AOI' && sc.label===label && sc.term===DB.info.currentTerm && sc.year===DB.info.currentYear);
+      if(row) existing = row.marks;
+    }
+    rows.push([s.admNo, s.name, existing]);
+  });
+  const kindLbl = kind==='EOT' ? 'EndOfTerm' : ('AOI_'+(label||'test')).replace(/\s+/g,'_');
+  downloadCsv(`${(cls?cls.name:'class').replace(/\s+/g,'_')}_${a.subject.replace(/\s+/g,'_')}_P${paper}_${kindLbl}_marksheet.csv`, rows);
+}
+function downloadIntegratedCsv(classId, subject){
+  const {cls, students} = marksheetRoster(classId, subject);
+  const cols = marksheetColumns(students, subject);
+  const term = DB.info.currentTerm, year = DB.info.currentYear;
+  const header = ['Name','Admission No', ...cols.map(c=>`P${c.paper} ${c.kind==='EOT'?'EOT':'AOI'+(c.label?': '+c.label:'')}`), `AOI Avg /${AOI_MAX}`, `EOT Avg /${EOT_MAX}`, 'Final /100', 'Grade'];
+  const rows = [header];
+  students.forEach(s=>{
+    const bd = subjectBreakdown(s.id, subject, term, year);
+    const grade = bd.final===null?'':gradeFor(subject, bd.final, cls.level);
+    const cells = cols.map(c=>{ const row = scoreCellFor(s.id, subject, c, term, year); return row ? `${row.marks}/${row.max}` : ''; });
+    rows.push([s.name, s.admNo, ...cells, bd.aoiAvg===null?'':bd.aoiAvg.toFixed(1), bd.eotAvg===null?'':bd.eotAvg.toFixed(1), bd.final===null?'':bd.final.toFixed(1), grade]);
+  });
+  downloadCsv(`${(cls?cls.name:'class').replace(/\s+/g,'_')}_${subject.replace(/\s+/g,'_')}_integrated_marksheet.csv`, rows);
+}
+
+/* ---------- Class Analysis (admin): student & subject performance ---------- */
+function classSubjectsFor(cls){
+  // Union of every subject any student currently in the class is taking.
+  const set = new Set();
+  DB.students.filter(s=>s.classId===cls.id).forEach(s=> studentSubjects(s, cls).forEach(su=>set.add(su)));
+  return [...set];
+}
+function subjectClassStats(cls, subject, term, year){
+  const students = DB.students.filter(s=>s.classId===cls.id && studentSubjects(s,cls).includes(subject));
+  const scored = students.map(s=>({student:s, avg: subjectAverage(s.id, subject, term, year)})).filter(x=>x.avg!==null);
+  const grades = {A:0,B:0,C:0,D:0,E:0,O:0,F:0};
+  let sum=0, max=null, min=null;
+  scored.forEach(x=>{
+    const g = gradeFor(subject, x.avg, cls.level);
+    grades[g] = (grades[g]||0)+1;
+    sum += x.avg;
+    if(max===null || x.avg>max) max=x.avg;
+    if(min===null || x.avg<min) min=x.avg;
+  });
+  const avg = scored.length ? sum/scored.length : null;
+  return {enrolled: students.length, sat: scored.length, avg, max, min, grades};
+}
+function classStudentStats(cls, term, year){
+  const students = DB.students.filter(s=>s.classId===cls.id);
+  const isA = cls.level==='A';
+  return students.map(s=>{
+    const {rows, totalPoints, avgPct} = computeSubjectRows(s, cls, term, year);
+    const {position, size} = classPosition(s, cls, term, year);
+    const maxP = isA ? maxPointsFor(s) : 100;
+    const metric = isA ? totalPoints : avgPct;
+    const overallGrade = isA ? null : gradeFor('', avgPct, 'O');
+    return {student:s, metric, maxP, position, size, overallGrade, sat: rows.filter(r=>r.avg!==null).length, total: rows.length};
+  }).sort((a,b)=>a.position-b.position);
+}
+function classAnalysisView(){
+  if(!DB.classes.length) return `<h2>Class Analysis</h2><div class="card"><p>No classes yet — add a class first.</p></div>`;
+  const sel = VIEW.params;
+  const classId = sel.classId || DB.classes[0].id;
+  const cls = DB.classes.find(c=>c.id===classId) || DB.classes[0];
+  const term = sel.term || DB.info.currentTerm;
+  const year = sel.year || DB.info.currentYear;
+  const isA = cls.level==='A';
+
+  const studentStats = classStudentStats(cls, term, year);
+  const subjectStats = classSubjectsFor(cls).map(subj=>({subject:subj, ...subjectClassStats(cls, subj, term, year)}))
+    .sort((a,b)=> (b.avg??-1) - (a.avg??-1));
+
+  const studentRowsHtml = studentStats.map(r=>{
+    const metricTxt = isA ? `${r.metric}/${r.maxP}` : `${r.metric.toFixed(1)}%`;
+    const gradeTxt = isA ? '—' : (r.overallGrade || '—');
+    return `<tr><td>${r.position}</td><td style="text-align:left;">${esc(r.student.name)}</td><td>${esc(r.student.admNo)}</td><td>${esc(comboLabel(r.student,cls))}</td><td>${r.sat}/${r.total}</td><td>${metricTxt}</td><td>${gradeTxt}</td></tr>`;
+  }).join('');
+
+  const gradeCols = isA ? ['A','B','C','D','E','O','F'] : ['A','B','C','D','E'];
+  const subjectRowsHtml = subjectStats.map(r=>{
+    const gradeCells = gradeCols.map(g=>`<td>${r.grades[g]||0}</td>`).join('');
+    return `<tr><td style="text-align:left;">${esc(r.subject)}</td><td>${r.sat}/${r.enrolled}</td><td>${r.avg===null?'—':r.avg.toFixed(1)+'%'}</td><td>${r.max===null?'—':r.max.toFixed(1)}</td><td>${r.min===null?'—':r.min.toFixed(1)}</td>${gradeCells}</tr>`;
+  }).join('');
+
+  return `
+  <h2>Class Analysis</h2>
+  <div class="card">
+    <div class="grid3">
+      <div><label>Class</label><select onchange="setAnalysisParam('classId', this.value)">
+        ${DB.classes.map(c=>`<option value="${c.id}" ${c.id===cls.id?'selected':''}>${esc(c.name)}</option>`).join('')}
+      </select></div>
+      <div><label>Term</label><select onchange="setAnalysisParam('term', this.value)">
+        ${['Term 1','Term 2','Term 3'].map(t=>`<option ${t===term?'selected':''}>${t}</option>`).join('')}
+      </select></div>
+      <div><label>Year</label><input value="${esc(String(year||''))}" onchange="setAnalysisParam('year', this.value)"></div>
+    </div>
+    <div class="flex" style="margin-top:14px;">
+      <button class="btn-outline" data-action="dlClassAnalysisCsv:${cls.id}:${encodeURIComponent(term)}:${year}">Download as CSV</button>
+      <button class="btn" onclick="window.print()">Print / Save as PDF</button>
+    </div>
+  </div>
+  <div id="printArea">
+  <div class="card" style="overflow:auto;">
+    <h3>${esc(cls.name)} — Student Performance — ${esc(term)}, ${esc(String(year))}</h3>
+    <p class="small">How each student did overall this term, ranked by class position.</p>
+    <table class="data-table"><tr><th>Pos</th><th>Name</th><th>Adm No</th><th>${isA?'Combination':'Subjects'}</th><th>Subjects Sat</th><th>${isA?'Points':'Average'}</th><th>${isA?'—':'Grade'}</th></tr>
+    ${studentRowsHtml || `<tr><td colspan="7">No students in this class yet.</td></tr>`}
+    </table>
+  </div>
+  <div class="card" style="overflow:auto;">
+    <h3>Subject Performance</h3>
+    <p class="small">How each subject was done across the whole class this term — average, spread, and grade distribution.</p>
+    <table class="data-table"><tr><th>Subject</th><th>Sat / Enrolled</th><th>Class Average</th><th>Highest</th><th>Lowest</th>${gradeCols.map(g=>`<th>${g}</th>`).join('')}</tr>
+    ${subjectRowsHtml || `<tr><td colspan="${5+gradeCols.length}">No subjects on record for this class yet.</td></tr>`}
+    </table>
+  </div>
+  </div>`;
+}
+function setAnalysisParam(key, value){ VIEW.params = {...VIEW.params, [key]: value}; render(); }
+function downloadClassAnalysisCsv(classId, term, year){
+  const cls = DB.classes.find(c=>c.id===classId);
+  if(!cls){ alert('Class not found.'); return; }
+  const isA = cls.level==='A';
+  const studentStats = classStudentStats(cls, term, year);
+  const subjectStats = classSubjectsFor(cls).map(subj=>({subject:subj, ...subjectClassStats(cls, subj, term, year)}))
+    .sort((a,b)=> (b.avg??-1) - (a.avg??-1));
+  const gradeCols = isA ? ['A','B','C','D','E','O','F'] : ['A','B','C','D','E'];
+
+  const rows = [[`${cls.name} — Class Analysis — ${term}, ${year}`]];
+  rows.push([]);
+  rows.push(['Student Performance']);
+  rows.push(['Position','Name','Admission No', isA?'Combination':'Subjects','Subjects Sat', isA?'Points':'Average', isA?'':'Grade']);
+  studentStats.forEach(r=>{
+    rows.push([r.position, r.student.name, r.student.admNo, comboLabel(r.student,cls), `${r.sat}/${r.total}`, isA?`${r.metric}/${r.maxP}`:r.metric.toFixed(1)+'%', isA?'':(r.overallGrade||'')]);
+  });
+  rows.push([]);
+  rows.push(['Subject Performance']);
+  rows.push(['Subject','Sat / Enrolled','Class Average','Highest','Lowest', ...gradeCols]);
+  subjectStats.forEach(r=>{
+    rows.push([r.subject, `${r.sat}/${r.enrolled}`, r.avg===null?'':r.avg.toFixed(1)+'%', r.max===null?'':r.max.toFixed(1), r.min===null?'':r.min.toFixed(1), ...gradeCols.map(g=>r.grades[g]||0)]);
+  });
+  downloadCsv(`${cls.name.replace(/\s+/g,'_')}_class_analysis_${String(term).replace(/\s+/g,'_')}_${year}.csv`, rows);
+}
+
+function passwordView(){
+  const showRecovery = CUR && (CUR.role==='admin' || CUR.role==='teacher');
+  const acc = showRecovery ? (DB.accounts||[]).find(a=>a.username===CUR.username) : null;
+  return `<h2>Change Password</h2><div class="card" style="max-width:420px;">
+    ${showRecovery ? (acc && acc.recovery
+      ? '<div class="ok-banner" style="border-radius:6px;">Recovery code is set — use "Forgot your password?" on the sign-in screen if you\'re ever locked out.</div>'
+      : '<div class="note">No recovery code set yet. Add one below so you can reset your own password later.</div>') : ''}
+    <form data-form="changePassword">
+      <label>Current password</label><input name="old" type="password" required>
+      <label>New password</label><input name="new" type="password" required minlength="4">
+      ${showRecovery ? `<label>${acc && acc.recovery ? 'New recovery code (leave blank to keep)' : 'Set a recovery code (optional)'}</label><input name="recovery">` : ''}
+      <button class="btn" style="margin-top:14px;">Submit — update password</button>
+    </form></div>`;
+}
+
+/* ---------- Teacher ---------- */
+function teacherDashboard(){
+  const mine = DB.assignments.filter(a=>a.teacherUsername===CUR.username);
+  return `<h2>Welcome, ${esc(CUR.name)}</h2>
+  <p class="small">Your staff initials on report cards: <b>${initials(CUR.name)}</b></p>
+  <div class="card"><h3>Your subject assignments</h3>
+  <table class="data-table"><tr><th>Class</th><th>Subject</th><th>Papers</th></tr>
+  ${mine.map(a=>{ const c=DB.classes.find(x=>x.id===a.classId); return `<tr><td>${c?esc(c.name):'—'}</td><td>${esc(a.subject)}</td><td>${esc(a.papers.join(', '))}</td></tr>`; }).join('') || '<tr><td colspan="3">No assignments yet.</td></tr>'}
+  </table></div>`;
+}
+
+function scoresEntryView(mine){
+  const sel = VIEW.params;
+  let studentRows = '';
+  if(sel.assignId && sel.paper && sel.kind){
+    const a = mine.find(x=>x.id===sel.assignId);
+    if(!a) return '<p>That assignment is not available to you.</p>';
+    const cls = DB.classes.find(c=>c.id===a.classId);
+    const eligible = DB.students.filter(s=>s.classId===a.classId && studentSubjects(s,cls).includes(a.subject));
+    const rosterSet = Array.isArray(a.studentIds);
+    const labelBit = encodeURIComponent(sel.label||'');
+    if(!rosterSet || sel.editRoster){
+      // Step: teacher picks (once) which of these students are actually theirs to mark.
+      const chosen = new Set(rosterSet ? a.studentIds : eligible.map(s=>s.id));
+      const knownIds = new Set(a.studentIds||[]);
+      const clsStudents = DB.students.filter(s=>s.classId===a.classId);
+      const missingSubject = clsStudents.filter(s=>!eligible.includes(s));
+      studentRows = `
+      <div class="card">
+        <h3>${esc(a.subject)} — ${esc(cls.name)} — Select your students</h3>
+        <p class="small">Tick the students you teach for this subject in this class. This is saved so you won't be asked again — you'll only need to come back here when a new student joins.</p>
+        <form data-form="saveRoster" data-assign="${a.id}" data-paper="${sel.paper}" data-kind="${sel.kind}" data-label="${esc(sel.label||'')}" data-max="${sel.maxScore||100}">
+          <div style="max-height:360px;overflow:auto;border:1px solid #cfd9e3;border-radius:6px;padding:10px;">
+          ${eligible.map(s=>`<label style="display:flex;gap:8px;align-items:center;padding:5px 2px;font-weight:400;text-transform:none;">
+            <input type="checkbox" name="students" value="${s.id}" style="width:auto;" ${chosen.has(s.id)?'checked':''}>
+            ${esc(s.name)} ${rosterSet && !knownIds.has(s.id) ? '<span class="pill" style="background:var(--gold);color:#3a2c00;">NEW</span>' : ''}
+          </label>`).join('') || '<p class="small">No students take this subject in this class yet — ask the admin to add them, or use the tools below.</p>'}
+          </div>
+          <button class="btn" style="margin-top:14px;">Submit — save my student list</button>
+        </form>
+      </div>
+      ${missingSubject.length ? `<div class="card">
+        <h3>Students in ${esc(cls.name)} not yet taking ${esc(a.subject)}</h3>
+        <p class="small">These students are already in the class but don't have this subject on record — maybe it was missed when they were first set up, or they've just transferred in. Add the subject for a student below and they'll be included in your marking list.</p>
+        <table class="data-table"><tr><th>Name</th><th>Adm No</th><th>Action</th></tr>
+        ${missingSubject.map(s=>`<tr><td style="text-align:left;">${esc(s.name)}</td><td>${esc(s.admNo)}</td><td><button class="btn-outline" data-action="addSubjectToStudent:${s.id}:${a.id}">Add ${esc(a.subject)} & include</button></td></tr>`).join('')}
+        </table>
+      </div>` : ''}
+      <div class="card">
+        <h3>Student new to the school / class</h3>
+        <p class="small">Not on the class list at all yet? Add them here — they'll be created in ${esc(cls.name)} and included in your marking list for ${esc(a.subject)} right away.</p>
+        <form data-form="quickAddStudent" data-assign="${a.id}" data-paper="${sel.paper}" data-kind="${sel.kind}" data-label="${esc(sel.label||'')}" data-max="${sel.maxScore||100}">
+          <div class="grid3">
+            <div><label>Full name</label><input name="name" required></div>
+            <div><label>Admission number</label><input name="admNo" required></div>
+            <div><label>Gender</label><select name="gender"><option>Male</option><option>Female</option></select></div>
+          </div>
+          ${cls.level==='A' ? `<label>Choose 3 principal subjects</label>
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;">
+          ${A_OPTIONALS.map(sub=>`<label style="text-transform:none;font-weight:400;display:flex;gap:6px;align-items:center;"><input type="checkbox" name="principals" value="${sub}" ${sub===a.subject?'checked':''} style="width:auto;">${sub}</label>`).join('')}
+          </div>
+          <p class="small">General Paper and the subsidiary (Maths/Computer) are assigned automatically. Make sure exactly 3 boxes are ticked, including ${esc(a.subject)} if it's one of the options.</p>`
+          : `<p class="small">This student will automatically be enrolled in this class's compulsory subjects (${esc(cls.form||'')}), plus <b>${esc(a.subject)}</b>.</p>`}
+          <button class="btn" style="margin-top:10px;">Submit — add student & include in my list</button>
+        </form>
+      </div>`;
+    } else {
+      const students = DB.students.filter(s=>a.studentIds.includes(s.id));
+      const newCount = eligible.filter(s=>!a.studentIds.includes(s.id)).length;
+      studentRows = `
+      ${newCount? `<div class="note" style="margin-bottom:14px;">${newCount} new student${newCount>1?'s':''} in this class ${newCount>1?"aren't":"isn't"} on your list yet. <a href="#" data-action="editRoster:${a.id}:${sel.paper}:${sel.kind}:${labelBit}:${sel.maxScore||100}">Update my student list</a></div>` : ''}
+      <div class="card">
+        <div class="flex" style="justify-content:space-between;align-items:center;">
+          <h3 style="margin:0;">${esc(a.subject)} — Paper ${esc(sel.paper)} — ${sel.kind==='AOI'?('AOI: '+esc(sel.label||'')):'End of Term'} — ${esc(cls.name)}</h3>
+          <a href="#" class="small" data-action="editRoster:${a.id}:${sel.paper}:${sel.kind}:${labelBit}:${sel.maxScore||100}">Edit my student list</a>
+        </div>
+        <p class="small">This test was marked out of <b>${sel.maxScore||100}</b>. Enter each student's raw mark out of that — the report card will automatically convert it to ${sel.kind==='AOI'?`AOI's /${AOI_MAX} scale`:`End of Term's /${EOT_MAX} scale`}. Click a box and type marks, then hit Submit below to save &amp; send.</p>
+        <form data-form="saveScores" data-assign="${a.id}" data-paper="${sel.paper}" data-subject="${a.subject}" data-kind="${sel.kind}" data-label="${esc(sel.label||'')}" data-max="${sel.maxScore||100}">
+          <table class="data-table"><tr><th>Student</th><th>Marks (out of ${sel.maxScore||100})</th></tr>
+          ${students.map(s=>{
+            let existing = 0;
+            if(sel.kind==='EOT'){
+              const row = DB.scores.find(sc=>sc.studentId===s.id && sc.subject===a.subject && sc.paper==sel.paper && sc.kind==='EOT' && sc.term===DB.info.currentTerm && sc.year===DB.info.currentYear);
+              existing = row? row.marks : '';
+            }
+            return `<tr><td style="text-align:left;">${esc(s.name)}</td><td><input name="m_${s.id}" type="number" min="0" max="${sel.maxScore||100}" step="0.01" value="${existing}" required></td></tr>`;
+          }).join('') || '<tr><td colspan="2">No students on your list yet. Use "Edit my student list" above.</td></tr>'}
+          </table>
+          <button class="btn" style="margin-top:14px;">Submit — save & send scores</button>
+        </form>
+      </div>
+      <div class="card">
+        <h3>Mark sheet tools</h3>
+        <p class="small">Prefer marking on paper or in a spreadsheet? Download a blank mark sheet for this test, fill in the Marks column, and upload it back here. You can also view every test/exam recorded for this subject in one table.</p>
+        <div class="flex">
+          <button class="btn-outline" data-action="dlMarksheet:${a.id}:${sel.paper}:${sel.kind}:${labelBit}:${sel.maxScore||100}">Download blank mark sheet (CSV)</button>
+          <button class="btn-outline" data-action="openMarksheet:${a.classId}:${encodeURIComponent(a.subject)}">View integrated mark sheet (all tests)</button>
+        </div>
+        <hr style="margin:16px 0;border:none;border-top:1px solid var(--line);">
+        <form data-form="uploadMarksheet" data-assign="${a.id}" data-paper="${sel.paper}" data-subject="${esc(a.subject)}" data-kind="${sel.kind}" data-label="${esc(sel.label||'')}" data-max="${sel.maxScore||100}">
+          <label>Upload a filled mark sheet (CSV)</label>
+          <input type="file" name="marksheetFile" accept=".csv,text/csv" required>
+          <p class="small">Keep the Admission No column unchanged; only the Marks column needs filling in. Rows that don't match a student on your list, or are left blank, are skipped.</p>
+          <button class="btn" style="margin-top:10px;">Submit — import marks from this file</button>
+        </form>
+      </div>`;
+    }
+  }
+  return `
+  <h2>${CUR.role==='admin'?'Enter / Download Scores':'Enter Scores'}</h2>
+  <div class="note">Step 1: choose the subject/class you're assigned, the paper, and whether this is an AOI test or the End of Term score. Step 2: click below to load your students and type marks. Step 3: click <b>Save &amp; send</b>.</div>
+  <div class="card" style="margin-top:14px;">
+    <form data-form="pickPaper">
+      <div class="grid2">
+        <div><label>Subject / class assignment</label>
+          <select name="assignId" id="assignSel" required>
+            <option value="">-- click here to choose what to mark --</option>
+            ${mine.map(a=>{ const c=DB.classes.find(x=>x.id===a.classId);
+              const teacherBit = CUR.role==='admin' ? ` — ${esc((DB.accounts.find(t=>t.username===a.teacherUsername)||{}).name||a.teacherUsername)}` : '';
+              return `<option value="${a.id}">${esc(a.subject)} — ${c?esc(c.name):''}${teacherBit}</option>`; }).join('') || '<option value="">-- no subject assignments yet --</option>'}
+          </select>
+        </div>
+        <div><label>Paper</label><select name="paper" required id="paperSelect"></select></div>
+      </div>
+      <div class="grid2">
+        <div><label>Assessment type</label><select name="kind" id="kindSel">
+          <option value="AOI">AOI (continuous assessment test)</option>
+          <option value="EOT">End of Term</option>
+        </select></div>
+        <div id="labelWrap"><label>AOI label</label><input name="label" placeholder="e.g. AOI 1"></div>
+      </div>
+      <label>What was this test/exam marked out of?</label>
+      <input name="maxScore" type="number" min="1" step="1" value="100" required>
+      <p class="small">Enter students' raw marks below exactly as marked (e.g. out of 30, out of 50 — whatever this test's maximum was). The system automatically converts the average onto the report card's fixed scale: AOI out of 20, End of Term out of 80.</p>
+      <button class="btn" style="margin-top:14px;">Submit — load student list</button>
+    </form>
+  </div>
+  ${studentRows}`;
+}
+
+/* ---------- Parent ---------- */
+function parentDashboard(){
+  const st = DB.students.find(s=>s.id===CUR.studentId);
+  if(!st) return '<p>No child linked to this account yet. Contact the school admin.</p>';
+  const cls = DB.classes.find(c=>c.id===st.classId);
+  return `<h2>${esc(st.name)}</h2>
+  <div class="card flex">
+    ${st.photo?`<img src="${st.photo}" class="photo-thumb" style="width:90px;height:90px;">`:''}
+    <div><div><b>Class:</b> ${cls?esc(cls.name):'—'}</div><div><b>Subjects:</b> ${esc(comboLabel(st,cls))}</div><div><b>Admission No:</b> ${esc(st.admNo)}</div></div>
+  </div>
+  <button class="btn-outline" data-action="viewReport:${st.id}">Open latest report card</button>`;
+}
+function parentReportView(){
+  const st = DB.students.find(s=>s.id===CUR.studentId);
+  if(!st) return '<p>No child linked yet.</p>';
+  return reportCardHTML(st.id, false);
+}
+
+/* ============================================================
+   10. REPORT CARD (fits one page)
+   ============================================================ */
+function reportCardHTML(studentId, embedded, viewTerm, viewYear){
+  const s = DB.students.find(x=>x.id===studentId);
+  if(!s) return '<p>Student not found.</p>';
+  const cls = DB.classes.find(c=>c.id===s.classId);
+  if(!cls) return '<p>This student has no class assigned.</p>';
+  const term = viewTerm || DB.info.currentTerm;
+  const year = viewYear || DB.info.currentYear;
+  const isCurrentPeriod = term===DB.info.currentTerm && Number(year)===Number(DB.info.currentYear);
+  const periods = availableTermYears(studentId);
+  const { rows, totalPoints, avgPct } = computeSubjectRows(s, cls, term, year);
+  const { position, size } = classPosition(s, cls, term, year);
+  const isA = cls.level==='A';
+  const maxP = isA ? maxPointsFor(s) : 100;
+  const metric = isA ? totalPoints : avgPct;
+  const pct = maxP ? metric/maxP : 0;
+
+  // Overall grade / descriptor (O-level: grade off the final average; A-level: shown as points instead)
+  const overallGrade = isA ? null : gradeFor('', avgPct, 'O');
+  const overallDesc = isA ? null : (GRADE_COMMENT[overallGrade] || '—');
+
+  const rowsHtml = rows.map(r=>{
+    const bd = subjectBreakdown(s.id, r.subject, term, year);
+    const aoiTxt = bd.aoiAvg===null ? '-' : bd.aoiAvg.toFixed(1);
+    const eotTxt = bd.eotAvg===null ? '-' : bd.eotAvg.toFixed(1);
+    const descriptor = r.avg===null ? '—' : (GRADE_COMMENT[r.grade] || '—');
+    return `<tr><td>${esc(r.subject)}</td><td>${aoiTxt}</td><td>${eotTxt}</td><td>${r.avg===null?'-':r.avg.toFixed(1)}</td><td>${r.grade||'-'}</td>${isA?`<td>${r.avg===null?0:r.pts}</td>`:''}<td>${esc(descriptor)}</td><td>${r.teacherInit==='--'?'&nbsp;':esc(r.teacherInit)}</td></tr>`;
+  }).join('');
+
+  const classTeacherAcc = DB.accounts.find(a=>a.username===cls.classTeacher);
+  const ctInit = classTeacherAcc? initials(classTeacherAcc.name):'--';
+  const htInit = initials(DB.info.headteacher||'Head Teacher');
+
+  const yearLbl = esc(String(year||''));
+  const termLbl = esc(term||'—');
+
+  const periodPicker = (!embedded && periods.length>0) ? `
+  <div class="card" style="margin-bottom:10px;">
+    <label style="margin-bottom:4px;display:block;">Viewing period</label>
+    <select onchange="viewReportPeriod('${s.id}', this.value)">
+      ${periods.map(p=>`<option value="${esc(p.term)}||${p.year}" ${(p.term===term && Number(p.year)===Number(year))?'selected':''}>${esc(p.term)}, ${p.year}${(p.term===DB.info.currentTerm && Number(p.year)===Number(DB.info.currentYear))?' (current)':''}</option>`).join('')}
+    </select>
+    ${!isCurrentPeriod?'<p class="small" style="color:var(--danger);margin-top:6px;">You are viewing an earlier term — not the current one.</p>':''}
+  </div>` : '';
+
+  return `
+  ${periodPicker}
+  <div id="printArea"><div class="rc-card">
+    <div class="rc-topline"><span>ADM NO: ${esc(s.admNo||'—')}</span><span>Printed ${fmtDate(Date.now())}</span></div>
+
+    <div class="rc-title-block">
+      ${DB.info.logo?`<img src="${DB.info.logo}">`:''}
+      <div class="school">${esc(DB.info.schoolName)}</div>
+      <div class="subtitle">Student Academic Report Card — ${isA?'A Level':'O Level'}</div>
+      <div class="meta">Academic Year: ${yearLbl}${DB.info.address?' &nbsp;|&nbsp; '+esc(DB.info.address):''}</div>
+    </div>
+
+    <table class="rc-info-table">
+      <tr>
+        <td class="lbl">Name</td><td class="val">${esc(s.name)}</td>
+        <td class="lbl">Class</td><td class="val">${esc(cls.name)}${cls.stream?(' '+esc(cls.stream)):''}</td>
+      </tr>
+      <tr>
+        <td class="lbl">Term</td><td class="val">${termLbl}, ${yearLbl}</td>
+        <td class="lbl">Sex</td><td class="val">${esc(s.gender||'—')}</td>
+      </tr>
+      <tr>
+        <td class="lbl">${isA?'Combination':'Optional Subjects'}</td><td class="val">${esc(comboLabel(s,cls))}</td>
+        <td class="lbl">Position in Class</td><td class="val">${position} / ${size}</td>
+      </tr>
+    </table>
+
+    <div class="rc-section-title">Academic Performance Analysis</div>
+    <table class="rc-perf">
+      <tr><th>Subjects</th><th>AOI Average (/20)</th><th>End of Term (/80)</th><th>Final Average (%)</th><th>Grade</th>${isA?'<th>Points</th>':''}<th>Descriptor</th><th>Teacher Initials</th></tr>
+      ${rowsHtml}
+      <tr class="total"><td>TOTAL / OVERALL</td><td>—</td><td>—</td><td>${isA?`${totalPoints}/${maxP}`:avgPct.toFixed(0)+'%'}</td><td>—</td>${isA?'<td>—</td>':''}<td>—</td><td>—</td></tr>
+    </table>
+
+    <div class="rc-section-title">Performance Summary</div>
+    <table class="rc-summary-table">
+      <tr>
+        <td class="lbl">Total Subjects</td><td class="val">${rows.length}</td>
+        <td class="lbl">${isA?'Total Points':'Total Final Average'}</td><td class="val">${isA?`${totalPoints}/${maxP}`:avgPct.toFixed(0)+'%'}</td>
+        <td class="lbl">Overall Grade</td><td class="val">${isA?'—':(overallGrade||'—')}</td>
+      </tr>
+      <tr>
+        <td class="lbl">Division / Level</td><td class="val">${isA?'—':(overallDesc||'—')}</td>
+        <td class="lbl">Position</td><td class="val">${position} / ${size}</td>
+        <td class="lbl">Attendance</td><td class="val">___ / ___</td>
+      </tr>
+    </table>
+
+    <div class="rc-section-title">Comments</div>
+    <table class="rc-comments-table">
+      <tr><th>Class Teacher's Comment</th><th>Head Teacher's Comment</th></tr>
+      <tr>
+        <td>${esc(overallRemark(pct,'class'))}</td>
+        <td>${esc(overallRemark(pct,'head'))}</td>
+      </tr>
+    </table>
+
+    <div class="rc-sign-row">
+      <span>Class Teacher: ${ctInit!=='--'?esc(ctInit):''}</span>
+      <span>Signature:</span>
+      <span>Head Teacher: ${htInit!=='--'?esc(htInit):''}</span>
+      <span>School Stamp:</span>
+    </div>
+
+    <div class="rc-termdates">Term ended on: ${fmtDate(DB.info.termEndDate)} &nbsp;|&nbsp; Next term begins on: ${fmtDate(DB.info.nextTermBeginDate)}</div>
+
+    ${DB.info.motto?`<div class="rc-motto">"${esc(DB.info.motto)}"</div>`:''}
+
+    <div class="legend-strip">
+      <span>Fees balance: ${s.feesBalance!=null?('UGX '+Number(s.feesBalance).toLocaleString()):'—'} · Next term fees: ${s.nextTermFees!=null?('UGX '+Number(s.nextTermFees).toLocaleString()):'—'}</span>
+    </div>
+  </div></div>
+  ${embedded? '' : `<div class="flex" style="margin-top:10px;"><button class="btn" onclick="window.print()"><b>Print this report card</b></button>
+  <button class="btn-outline" data-action="nav:${CUR.role==='parent'?'pdash':'reports'}">${CUR.role==='parent'?'Back to My Child':'Back to list'}</button></div>`}`;
+}
+
+/* ============================================================
+   11. ACTIONS
+   ============================================================ */
+document.addEventListener('click', async (e)=>{
+  const el = e.target.closest('[data-action]');
+  if(!el) return;
+  e.preventDefault();
+  const _raw = el.dataset.action;
+  const _sep = _raw.indexOf(':');
+  const action = _sep===-1 ? _raw : _raw.slice(0,_sep);
+  const arg = _sep===-1 ? undefined : _raw.slice(_sep+1);
+  switch(action){
+    case 'gotoCreateSchool': AUTH_VIEW='createSchool'; render(); break;
+    case 'gotoTeacherSignup': AUTH_VIEW='signupTeacher'; render(); break;
+    case 'gotoParentSignup': AUTH_VIEW='signupParent'; render(); break;
+    case 'gotoFounderLogin': AUTH_VIEW='founderLogin'; render(); break;
+    case 'gotoFounderRecovery': AUTH_VIEW='founderRecovery'; render(); break;
+    case 'gotoSchoolRecovery': AUTH_VIEW='schoolRecovery'; render(); break;
+    case 'gotoLogin': AUTH_VIEW='login'; render(); break;
+    case 'setRole': loginRole = arg; render(); break;
+    case 'logout': CUR=null; SCHOOL_ID=null; await setPersonal('session', null); render(); break;
+    case 'nav': VIEW = {name:arg, params:{}}; render(); break;
+    case 'viewReport': {
+      if(CUR.role==='parent' && arg!==CUR.studentId){ alert("You can only view your own child's report card."); break; }
+      document.getElementById('app').innerHTML = renderShellWithContent(reportCardHTML(arg,false));
+      const root = document.getElementById('mainArea'); if(root) fitOnePage(root);
+      break;
+    }
+    case 'delClass': DB.classes = DB.classes.filter(c=>c.id!==arg); await saveClasses(); render(); break;
+    case 'delStudent': DB.students = DB.students.filter(s=>s.id!==arg); await saveStudents(); render(); break;
+    case 'delAssign': DB.assignments = DB.assignments.filter(a=>a.id!==arg); await saveAssignments(); render(); break;
+    case 'delOSubject': {
+      const name = decodeURIComponent(arg);
+      DB.info.oExtraSubjects = (DB.info.oExtraSubjects||[]).filter(s=>s!==name);
+      await saveInfo(); render(); break;
+    }
+    case 'exportBackup': {
+      const data = {
+        app:'CT-E SOLUTIONS backup', schoolId: SCHOOL_ID, exportedAt: new Date().toISOString(),
+        info: DB.info, accounts: DB.accounts, classes: DB.classes, students: DB.students,
+        assignments: DB.assignments, scores: DB.scores, bands: DB.bands, obands: DB.obands
+      };
+      const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
+      const url = URL.createObjectURL(blob);
+      const dateStr = new Date().toISOString().slice(0,10);
+      const a2 = document.createElement('a');
+      a2.href = url; a2.download = `${(DB.info.schoolName||'school').replace(/[^a-z0-9]+/gi,'_')}_backup_${dateStr}.json`;
+      document.body.appendChild(a2); a2.click(); document.body.removeChild(a2);
+      URL.revokeObjectURL(url);
+      break;
+    }
+    case 'bulkPdf': {
+      if(CUR.role==='parent'){ alert('Not available for parent accounts.'); break; }
+      await bulkPdf(arg||null); break;
+    }
+    case 'editRoster': {
+      const [assignId, paper, kind, labelEnc, maxScoreStr] = (arg||'').split(':');
+      VIEW = {name:VIEW.name, params:{assignId, paper, kind, label: labelEnc?decodeURIComponent(labelEnc):'', maxScore: Number(maxScoreStr)||100, editRoster:true}};
+      render();
+      break;
+    }
+    case 'addSubjectToStudent': {
+      const [studentId, assignId] = (arg||'').split(':');
+      const st = DB.students.find(s=>s.id===studentId);
+      const a = DB.assignments.find(x=>x.id===assignId);
+      if(!st || !a) break;
+      const cls = DB.classes.find(c=>c.id===a.classId);
+      if(cls && cls.level==='O'){
+        st.subjects = st.subjects || [];
+        if(!st.subjects.includes(a.subject)) st.subjects.push(a.subject);
+      } else if(cls && cls.level==='A'){
+        st.principals = st.principals || [];
+        if(!st.principals.includes(a.subject)){ st.principals.push(a.subject); st.combination = combinationCode(st.principals); }
+      }
+      a.studentIds = Array.isArray(a.studentIds) ? [...new Set([...a.studentIds, st.id])] : [st.id];
+      await Promise.all([saveStudents(), saveAssignments()]);
+      render();
+      break;
+    }
+    case 'dlMarksheet': {
+      const [assignId, paper, kind, labelEnc, maxStr] = (arg||'').split(':');
+      downloadMarksheetCSV(assignId, paper, kind, labelEnc?decodeURIComponent(labelEnc):'', Number(maxStr)||100);
+      break;
+    }
+    case 'openMarksheet': {
+      const [classId, subjEnc] = (arg||'').split(':');
+      document.getElementById('app').innerHTML = renderShellWithContent(integratedMarksheetView(classId, subjEnc?decodeURIComponent(subjEnc):''));
+      break;
+    }
+    case 'dlIntegratedCsv': {
+      const [classId, subjEnc] = (arg||'').split(':');
+      downloadIntegratedCsv(classId, subjEnc?decodeURIComponent(subjEnc):'');
+      break;
+    }
+    case 'dlClassAnalysisCsv': {
+      const [classId, termEnc, year] = (arg||'').split(':');
+      downloadClassAnalysisCsv(classId, termEnc?decodeURIComponent(termEnc):'', year);
+      break;
+    }
+    case 'approveAcc': { const code=prompt('Enter your private owner code to approve:'); if(code===null) break;
+      if(code!==DB.info.ownerCode){ alert('Incorrect owner code.'); break; }
+      const acc = DB.accounts.find(a=>a.username===arg); if(acc){ acc.status='active'; await saveAccounts(); render(); } break; }
+    case 'rejectAcc': { const code=prompt('Enter your private owner code to reject:'); if(code===null) break;
+      if(code!==DB.info.ownerCode){ alert('Incorrect owner code.'); break; }
+      DB.accounts = DB.accounts.filter(a=>a.username!==arg); await saveAccounts(); render(); break; }
+    case 'closeAcc': { const code=prompt('Enter your private owner code to close this account:'); if(code===null) break;
+      if(code!==DB.info.ownerCode){ alert('Incorrect owner code.'); break; }
+      const acc = DB.accounts.find(a=>a.username===arg); if(acc){ acc.status='closed'; await saveAccounts(); render(); } break; }
+    case 'reopenAcc': { const code=prompt('Enter your private owner code to reopen:'); if(code===null) break;
+      if(code!==DB.info.ownerCode){ alert('Incorrect owner code.'); break; }
+      const acc = DB.accounts.find(a=>a.username===arg); if(acc){ acc.status='active'; await saveAccounts(); render(); } break; }
+    case 'resetAccPw': { const code=prompt('Enter your private owner code to reset this teacher\'s password:'); if(code===null) break;
+      if(code!==DB.info.ownerCode){ alert('Incorrect owner code.'); break; }
+      const acc = DB.accounts.find(a=>a.username===arg); if(!acc) break;
+      const newPw = prompt(`New password for ${acc.name} (${acc.username}), at least 4 characters:`); if(newPw===null) break;
+      if(newPw.trim().length<4){ alert('Password must be at least 4 characters.'); break; }
+      const conflict = await checkCredentialUniqueness(acc.username, newPw.trim(), {excludeSchoolId:SCHOOL_ID, excludeUsername:acc.username});
+      if(conflict.exactMatch){ alert('That username and password combination is already used by another account. Please choose a different password.'); break; }
+      acc.password = newPw.trim(); await saveAccounts();
+      alert(`Password reset for ${acc.name}. Share the new password with them directly.`); render(); break; }
+    case 'foundApprove': { const code=prompt('Enter your founder code to approve this school:'); if(code===null) break;
+      if(code!==SYSTEM_OWNER.code){ alert('Incorrect founder code.'); break; }
+      const r = REGISTRY.find(x=>x.id===arg); if(r){ r.status='active'; await saveRegistry(); render(); } break; }
+    case 'foundReject': { const code=prompt('Enter your founder code to reject this school:'); if(code===null) break;
+      if(code!==SYSTEM_OWNER.code){ alert('Incorrect founder code.'); break; }
+      REGISTRY = REGISTRY.filter(x=>x.id!==arg); await saveRegistry(); render(); break; }
+    case 'foundClose': { const code=prompt('Enter your founder code to disconnect this school:'); if(code===null) break;
+      if(code!==SYSTEM_OWNER.code){ alert('Incorrect founder code.'); break; }
+      const r = REGISTRY.find(x=>x.id===arg); if(r){ r.status='closed'; await saveRegistry(); render(); } break; }
+    case 'foundReopen': { const code=prompt('Enter your founder code to reconnect this school:'); if(code===null) break;
+      if(code!==SYSTEM_OWNER.code){ alert('Incorrect founder code.'); break; }
+      const r = REGISTRY.find(x=>x.id===arg); if(r){ r.status='active'; await saveRegistry(); render(); } break; }
+  }
+});
+function renderShellWithContent(innerHtml){
+  const shell = renderShell();
+  return shell.replace(/<div class="main"[^>]*>[\s\S]*<\/div>\s*<\/div>\s*$/, `<div class="main" id="mainArea">${innerHtml}</div></div>`);
+}
+// Called from the "Viewing period" dropdown on a report card to switch which
+// term/year is displayed, without losing any of the data underneath it.
+function viewReportPeriod(studentId, value){
+  if(CUR.role==='parent' && studentId!==CUR.studentId){ alert("You can only view your own child's report card."); return; }
+  const [term, yearStr] = value.split('||');
+  document.getElementById('app').innerHTML = renderShellWithContent(reportCardHTML(studentId, false, term, Number(yearStr)));
+  const root = document.getElementById('mainArea'); if(root) fitOnePage(root);
+}
+
+/* ---------- Bulk students: read a Word (.docx) class list ---------- */
+async function loadStudentListFromWord(input){
+  const status = document.getElementById('bulkWordStatus');
+  const ta = document.getElementById('bulkListArea');
+  const file = input.files && input.files[0];
+  if(!file) return;
+  if(status) status.textContent = 'Reading document…';
+  try{
+    if(typeof mammoth==='undefined') throw new Error('The Word-reading library did not load — check your internet connection and try again.');
+    const arrayBuffer = await file.arrayBuffer();
+    const result = await mammoth.convertToHtml({arrayBuffer});
+    const parsed = new DOMParser().parseFromString(result.value, 'text/html');
+    let lines = [];
+    const tables = parsed.querySelectorAll('table');
+    if(tables.length){
+      tables.forEach(table=>{
+        table.querySelectorAll('tr').forEach(tr=>{
+          const cells = Array.from(tr.querySelectorAll('td,th')).map(td=>td.textContent.replace(/\s+/g,' ').trim());
+          if(!cells.length || cells.every(c=>c==='')) return;
+          const joined = cells.join(' ').toLowerCase();
+          if(joined.includes('admission') && joined.includes('name')) return; // header row
+          lines.push(cells.join('\t'));
+        });
+      });
+    } else {
+      parsed.querySelectorAll('p, li').forEach(p=>{
+        const t = p.textContent.replace(/\s+/g,' ').trim();
+        if(t) lines.push(t);
+      });
+    }
+    lines = lines.filter(l=> l && l.replace(/[\t,]/g,'').trim()!=='');
+    if(!lines.length){
+      if(status) status.textContent = 'No student rows were found in that document. Use a table (or one "Name, Admission No, Sex" line per student) and try again.';
+    } else {
+      if(ta){
+        const existing = ta.value.trim();
+        ta.value = existing ? existing + '\n' + lines.join('\n') : lines.join('\n');
+      }
+      if(status) status.textContent = `Loaded ${lines.length} student row(s) from the document into the list below — check them, then click "Submit — add all students".`;
+    }
+  }catch(err){
+    console.error(err);
+    if(status) status.textContent = 'Could not read that Word document: ' + err.message;
+  }finally{
+    input.value = '';
+  }
+}
+
+document.addEventListener('change', (e)=>{
+  if(e.target.id==='clsLevel'){
+    document.getElementById('formWrap').style.display = e.target.value==='O' ? 'block':'none';
+  }
+  if(e.target.id==='stuClassSel'){
+    const cls = DB.classes.find(c=>c.id===e.target.value);
+    const level = cls ? cls.level : '';
+    const aBlock = document.getElementById('aLevelBlock'), oBlock = document.getElementById('oLevelBlock');
+    if(aBlock) aBlock.style.display = level==='A' ? 'block':'none';
+    if(oBlock) oBlock.style.display = level==='O' ? 'block':'none';
+    if(level==='O'){
+      const wrap = document.getElementById('oOptWrap');
+      if(wrap){
+        wrap.innerHTML = oOptionalList().map(s=>
+          `<label style="text-transform:none;font-weight:400;display:flex;gap:6px;align-items:center;"><input type="checkbox" name="subjects" value="${s}" style="width:auto;">${s}</label>`
+        ).join('');
+      }
+    }
+  }
+  if(e.target.id==='bulkClassSel'){
+    const cls = DB.classes.find(c=>c.id===e.target.value);
+    const level = cls ? cls.level : '';
+    const aBlock = document.getElementById('bulkALevelBlock'), oBlock = document.getElementById('bulkOLevelBlock');
+    if(aBlock) aBlock.style.display = level==='A' ? 'block':'none';
+    if(oBlock) oBlock.style.display = level==='O' ? 'block':'none';
+    if(level==='O'){
+      const wrap = document.getElementById('bulkOOptWrap');
+      if(wrap){
+        wrap.innerHTML = oOptionalList().map(s=>
+          `<label style="text-transform:none;font-weight:400;display:flex;gap:6px;align-items:center;"><input type="checkbox" name="subjects" value="${s}" style="width:auto;">${s}</label>`
+        ).join('');
+      }
+    }
+  }
+  if(e.target.id==='bulkWordFile'){
+    loadStudentListFromWord(e.target);
+  }
+  if(e.target.id==='kindSel'){
+    const wrap = document.getElementById('labelWrap');
+    if(wrap) wrap.style.display = e.target.value==='AOI' ? 'block':'none';
+  }
+  if(e.target.name==='assignId'){
+    const form = e.target.closest('form');
+    const mine = DB.assignments.filter(a=>a.teacherUsername===CUR.username);
+    const a = mine.find(x=>x.id===e.target.value);
+    const paperSel = form.querySelector('#paperSelect');
+    if(a && paperSel){ paperSel.innerHTML = a.papers.map(p=>`<option value="${p}">Paper ${p}</option>`).join(''); }
+  }
+  if(e.target.name==='role' && e.target.id==='roleSel'){
+    document.getElementById('parentLinkWrap').style.display = e.target.value==='parent'?'block':'none';
+    const trw = document.getElementById('teacherRecoveryWrap'); if(trw) trw.style.display = e.target.value==='teacher'?'block':'none';
+  }
+});
+
+document.addEventListener('submit', async (e)=>{
+  e.preventDefault();
+  const form = e.target;
+  const type = form.dataset.form;
+  const fd = new FormData(form);
+  try{
+    if(type==='founderSetup'){
+      const missing = ['name','username','password','code','recovery'].filter(k=>!fd.get(k) || !fd.get(k).trim());
+      if(missing.length){ showFatal('Please fill in: '+missing.join(', ')); return; }
+      { const conflict = await checkCredentialUniqueness(fd.get('username'), fd.get('password'));
+        if(conflict.exactMatch){ showFatal('That exact username and password combination is already used by another account. Please change the username or the password.'); return; } }
+      SYSTEM_OWNER = {name:fd.get('name'), username:fd.get('username'), password:fd.get('password'), code:fd.get('code'), recovery:fd.get('recovery')};
+      await saveSystemOwner();
+      await setPersonal('session', {scope:'founder'});
+      CUR = {role:'founder', name:SYSTEM_OWNER.name, username:SYSTEM_OWNER.username};
+      render();
+    }
+    else if(type==='founderLogin'){
+      const u=fd.get('username'), p=fd.get('password');
+      if(SYSTEM_OWNER && SYSTEM_OWNER.username===u && SYSTEM_OWNER.password===p){
+        await setPersonal('session', {scope:'founder'});
+        CUR = {role:'founder', name:SYSTEM_OWNER.name, username:u}; render();
+      } else { document.getElementById('loginErr').textContent = 'Invalid founder username or password.'; }
+    }
+    else if(type==='founderRecovery'){
+      const u = fd.get('username'), rec = fd.get('recovery');
+      if(!SYSTEM_OWNER || SYSTEM_OWNER.username!==u || !SYSTEM_OWNER.recovery || SYSTEM_OWNER.recovery!==rec){
+        document.getElementById('loginErr').textContent = 'Username and recovery code did not match.'; return;
+      }
+      const newPassword = fd.get('newPassword'), newCode = fd.get('newCode'), newRecovery = fd.get('newRecovery');
+      { const conflict = await checkCredentialUniqueness(SYSTEM_OWNER.username, newPassword, {excludeSchoolId:null, excludeUsername:SYSTEM_OWNER.username});
+        if(conflict.exactMatch){ document.getElementById('loginErr').textContent = 'That username and password combination is already used by another account. Please choose a different password.'; return; } }
+      SYSTEM_OWNER.password = newPassword;
+      SYSTEM_OWNER.code = newCode;
+      if(newRecovery && newRecovery.trim()) SYSTEM_OWNER.recovery = newRecovery.trim();
+      await saveSystemOwner();
+      await setPersonal('session', {scope:'founder'});
+      CUR = {role:'founder', name:SYSTEM_OWNER.name, username:SYSTEM_OWNER.username};
+      AUTH_VIEW = 'login';
+      alert('Founder password and code have been reset. You are now signed in.');
+      render();
+    }
+    else if(type==='founderPassword'){
+      if(SYSTEM_OWNER.password!==fd.get('oldPassword') || SYSTEM_OWNER.code!==fd.get('oldCode')){ alert('Current password or code is incorrect.'); return; }
+      if(fd.get('newPassword')){
+        const conflict = await checkCredentialUniqueness(SYSTEM_OWNER.username, fd.get('newPassword'), {excludeSchoolId:null, excludeUsername:SYSTEM_OWNER.username});
+        if(conflict.exactMatch){ alert('That username and password combination is already used by another account. Please choose a different password.'); return; }
+      }
+      if(fd.get('newPassword')) SYSTEM_OWNER.password = fd.get('newPassword');
+      if(fd.get('newCode')) SYSTEM_OWNER.code = fd.get('newCode');
+      if(fd.get('newRecovery') && fd.get('newRecovery').trim()) SYSTEM_OWNER.recovery = fd.get('newRecovery').trim();
+      await saveSystemOwner(); alert('Updated.');
+    }
+    else if(type==='createSchool'){
+      const req = ['schoolName','headteacher','username','password','ownerCode'];
+      const missing = req.filter(k=>!fd.get(k) || !fd.get(k).trim());
+      if(missing.length){ showFatal('Please fill in: '+missing.join(', ')); return; }
+      { const conflict = await checkCredentialUniqueness(fd.get('username'), fd.get('password'));
+        if(conflict.exactMatch){ showFatal('That exact username and password combination is already used by another account. Please change the username or the password.'); return; } }
+      const id = uid('s');
+      REGISTRY.push({id, name:fd.get('schoolName'), ownerUsername:fd.get('username'), status:'pending', createdAt:Date.now()});
+      await saveRegistry();
+      SCHOOL_ID = id;
+      DB.info = { schoolName:fd.get('schoolName'), address:fd.get('address')||'', phone:fd.get('phone')||'', email:fd.get('email')||'',
+        motto:fd.get('motto')||'', headteacher:fd.get('headteacher'), logo:null, currentTerm:'Term 1', currentYear:new Date().getFullYear(),
+        ownerCode:fd.get('ownerCode'), oExtraSubjects:[], termEndDate:'', nextTermBeginDate:'' };
+      DB.accounts = [{username:fd.get('username'), password:fd.get('password'), role:'admin', name:'School Owner', status:'active', recovery: (fd.get('recovery')||'').trim()||null}];
+      DB.classes=[]; DB.students=[]; DB.assignments=[]; DB.scores=[]; DB.bands=DEFAULT_A_BANDS; DB.obands=DEFAULT_O_BANDS;
+      await Promise.all([saveInfo(),saveAccounts(),saveClasses(),saveStudents(),saveAssignments(),saveScores(),saveBands(),saveOBands()]);
+      SCHOOL_ID = null; DB = { info:null, accounts:[], classes:[], students:[], assignments:[], scores:[], bands:null, obands:null };
+      alert('Your school has been submitted. It will work once the CT-E SOLUTIONS founder approves it.');
+      AUTH_VIEW='login'; render();
+    }
+    else if(type==='signupTeacher' || type==='signupParent'){
+      const schoolId = fd.get('schoolId');
+      if(!schoolId){ showFatal('Please choose your school.'); return; }
+      if(!fd.get('name') || !fd.get('username') || (fd.get('password')||'').length<4){ showFatal('Please fill in all fields (password at least 4 characters).'); return; }
+      { const conflict = await checkCredentialUniqueness(fd.get('username'), fd.get('password'));
+        if(conflict.exactMatch){ showFatal('That exact username and password combination is already used by another account (at this or another school). Please change the username or the password.'); return; } }
+      const accounts = await getShared(`sch_${schoolId}_accounts`, []);
+      if(type==='signupTeacher'){
+        accounts.push({username:fd.get('username'), password:fd.get('password'), role:'teacher', name:fd.get('name'), status:'pending', recovery:(fd.get('recovery')||'').trim()||null});
+      } else {
+        const students = await getShared(`sch_${schoolId}_students`, []);
+        const st = students.find(s=>s.admNo===fd.get('childAdmNo'));
+        accounts.push({username:fd.get('username'), password:fd.get('password'), role:'parent', name:fd.get('name'),
+          status:'pending', studentId: st? st.id: null, pendingAdmNo: st? null: fd.get('childAdmNo')});
+      }
+      await setShared(`sch_${schoolId}_accounts`, accounts);
+      alert('Request submitted. The school owner must approve your account before you can sign in.');
+      AUTH_VIEW='login'; render();
+    }
+    else if(type==='login'){
+      // No school-picker: the account's username + password + role is enough
+      // to identify it. We look it up by checking each active school's
+      // account list (still in Firestore — same shared data as before) until
+      // we find a match. This lets the same credentials be used to sign in
+      // from any device, without first choosing a school.
+      const role=fd.get('role'), u=(fd.get('username')||'').trim(), p=fd.get('password');
+      const errEl = document.getElementById('loginErr');
+      if(!u || !p){ errEl.textContent='Please enter your username and password.'; return; }
+      const activeSchools = REGISTRY.filter(r=>r.status==='active');
+      let foundAcc=null, foundSchoolId=null;
+      for(const reg of activeSchools){
+        const accounts = await getShared(`sch_${reg.id}_accounts`, []);
+        const acc = accounts.find(a=>a.username===u && a.password===p && a.role===role);
+        if(acc){ foundAcc=acc; foundSchoolId=reg.id; break; }
+      }
+      let err='';
+      if(!foundAcc) err='Invalid username, password, or role.';
+      else if(foundAcc.status==='pending') err='This account is awaiting owner approval.';
+      else if(foundAcc.status==='closed') err='This account has been closed.';
+      errEl.textContent = err;
+      if(foundAcc && !err){
+        await loadSchoolData(foundSchoolId);
+        CUR=foundAcc; SCHOOL_ID=foundSchoolId;
+        await setPersonal('session', {scope:'school', schoolId:foundSchoolId, username:u});
+        render();
+      }
+    }
+    else if(type==='schoolRecovery'){
+      const role = fd.get('role'), u=(fd.get('username')||'').trim(), rec=fd.get('recovery');
+      const errEl = document.getElementById('loginErr');
+      if(role!=='admin' && role!=='teacher'){ errEl.textContent='Recovery is only available for Owner/Admin and Teacher accounts.'; return; }
+      const activeSchools = REGISTRY.filter(r=>r.status==='active');
+      let foundAcc=null, foundSchoolId=null, foundAccounts=null;
+      for(const reg of activeSchools){
+        const accounts = await getShared(`sch_${reg.id}_accounts`, []);
+        const acc = accounts.find(a=>a.username===u && a.role===role && a.recovery && a.recovery===rec);
+        if(acc){ foundAcc=acc; foundSchoolId=reg.id; foundAccounts=accounts; break; }
+      }
+      if(!foundAcc){ errEl.textContent='Username, account type, or recovery code did not match — or no recovery code is on file for this account.'; return; }
+      const newPassword = fd.get('newPassword'), newRecovery = fd.get('newRecovery');
+      { const conflict = await checkCredentialUniqueness(u, newPassword, {excludeSchoolId:foundSchoolId, excludeUsername:u});
+        if(conflict.exactMatch){ errEl.textContent='That username and password combination is already used by another account. Please choose a different password.'; return; } }
+      foundAcc.password = newPassword;
+      if(newRecovery && newRecovery.trim()) foundAcc.recovery = newRecovery.trim();
+      await setShared(`sch_${foundSchoolId}_accounts`, foundAccounts);
+      if(foundAcc.status==='closed'){
+        alert('Your password has been reset, but this account is currently closed. Ask your school owner to reopen it before signing in.');
+        AUTH_VIEW='login'; render(); return;
+      }
+      await loadSchoolData(foundSchoolId);
+      CUR = foundAcc; SCHOOL_ID = foundSchoolId;
+      await setPersonal('session', {scope:'school', schoolId:foundSchoolId, username:u});
+      alert('Password has been reset. You are now signed in.');
+      render();
+    }
+    else if(type==='setTerm'){
+      DB.info.currentTerm=fd.get('term'); DB.info.currentYear=fd.get('year');
+      DB.info.termEndDate=fd.get('termEndDate'); DB.info.nextTermBeginDate=fd.get('nextTermBeginDate');
+      await saveInfo(); render();
+    }
+    else if(type==='restoreBackup'){
+      const file = fd.get('backupFile');
+      if(!file || file.size===0){ alert('Please choose a backup file first.'); return; }
+      const text = await file.text();
+      let data;
+      try{ data = JSON.parse(text); }catch(err){ alert('This file is not a valid backup (could not be read as JSON).'); return; }
+      if(!data || typeof data!=='object' || !data.info || !Array.isArray(data.students)){
+        alert('This does not look like a CT-E SOLUTIONS backup file.'); return;
+      }
+      const sure = confirm(`This will REPLACE all current school data with the backup from ${data.exportedAt?new Date(data.exportedAt).toLocaleString():'this file'}.\n\nStudents in file: ${data.students.length}\nCurrent students: ${DB.students.length}\n\nThis cannot be undone. Continue?`);
+      if(!sure) return;
+      DB.info = data.info; DB.accounts = data.accounts||[]; DB.classes = data.classes||[];
+      DB.students = data.students||[]; DB.assignments = data.assignments||[]; DB.scores = data.scores||[];
+      DB.bands = data.bands||DEFAULT_A_BANDS; DB.obands = data.obands||DEFAULT_O_BANDS;
+      await Promise.all([saveInfo(), saveAccounts(), saveClasses(), saveStudents(), saveAssignments(), saveScores(), saveBands(), saveOBands()]);
+      alert('Restore complete.'); render();
+    }
+    else if(type==='schoolInfo'){
+      const file = fd.get('logo');
+      if(file && file.size>0){ DB.info.logo = await resizeImage(file,200); }
+      DB.info.schoolName=fd.get('schoolName'); DB.info.address=fd.get('address'); DB.info.phone=fd.get('phone');
+      DB.info.email=fd.get('email'); DB.info.motto=fd.get('motto'); DB.info.headteacher=fd.get('headteacher');
+      await saveInfo(); render();
+    }
+    else if(type==='addClass'){
+      DB.classes.push({id:uid('cls'), name:fd.get('name'), level:fd.get('level'), form: fd.get('level')==='O'?fd.get('form'):null,
+        stream:fd.get('stream')||'', classTeacher:fd.get('classTeacher')||null});
+      await saveClasses(); form.reset(); render();
+    }
+    else if(type==='createAccount'){
+      const role = fd.get('role');
+      { const conflict = await checkCredentialUniqueness(fd.get('username'), fd.get('password'));
+        if(conflict.exactMatch){ alert('That exact username and password combination is already used by another account (at this or another school). Please change the username or the password.'); return; } }
+      DB.accounts.push({username:fd.get('username'), password:fd.get('password'), role, name:fd.get('name'),
+        status:'active', studentId: role==='parent'? (fd.get('studentId')||null) : null,
+        recovery: role==='teacher' ? ((fd.get('recovery')||'').trim()||null) : null});
+      await saveAccounts(); render();
+    }
+    else if(type==='addOSubject'){
+      const name = (fd.get('subjectName')||'').trim().toUpperCase();
+      if(!name) return;
+      DB.info.oExtraSubjects = DB.info.oExtraSubjects || [];
+      if(!DB.info.oExtraSubjects.includes(name)) DB.info.oExtraSubjects.push(name);
+      await saveInfo(); form.reset(); render();
+    }
+    else if(type==='addStudent'){
+      const clsSel = form.querySelector('#stuClassSel');
+      const cls = DB.classes.find(c=>c.id===clsSel.value);
+      if(!cls){ alert('Please select a class.'); return; }
+      const file = fd.get('photo');
+      const photo = (file && file.size>0) ? await resizeImage(file,220) : null;
+      const feesBalance = fd.get('feesBalance')!==''? Number(fd.get('feesBalance')) : null;
+      const nextTermFees = fd.get('nextTermFees')!==''? Number(fd.get('nextTermFees')) : null;
+      const base = {id:uid('std'), name:fd.get('name'), admNo:fd.get('admNo'), classId:cls.id, photo, gender:fd.get('gender')||null, feesBalance, nextTermFees};
+      if(cls.level==='A'){
+        const principals = fd.getAll('principals');
+        if(principals.length!==3){ alert('Please select exactly 3 principal subjects.'); return; }
+        const subsidiary = autoSubsidiary(principals);
+        DB.students.push({...base, principals, subsidiary, combination: combinationCode(principals), subjects:null});
+      } else {
+        const subjects = fd.getAll('subjects');
+        DB.students.push({...base, subjects, principals:null, subsidiary:null, combination:null});
+      }
+      await saveStudents(); form.reset(); render();
+    }
+    else if(type==='bulkAddStudents'){
+      const clsSel = form.querySelector('#bulkClassSel');
+      const cls = DB.classes.find(c=>c.id===clsSel.value);
+      if(!cls){ alert('Please select a class.'); return; }
+      let principals=null, subsidiary=null, combination=null, subjects=null;
+      if(cls.level==='A'){
+        principals = fd.getAll('principals');
+        if(principals.length!==3){ alert('Please select exactly 3 principal subjects for this batch.'); return; }
+        subsidiary = autoSubsidiary(principals);
+        combination = combinationCode(principals);
+      } else {
+        subjects = fd.getAll('subjects');
+      }
+      const lines = (fd.get('bulkList')||'').split('\n').map(l=>l.trim()).filter(Boolean);
+      let added=0, skipped=0;
+      for(const line of lines){
+        const parts = line.split(/\t|,/).map(p=>p.trim()).filter(p=>p!=='');
+        if(!parts.length) continue;
+        const name = parts[0], admNo = parts[1]||'';
+        const genderRaw = (parts[2]||'').toLowerCase();
+        const gender = genderRaw.startsWith('f') ? 'Female' : genderRaw.startsWith('m') ? 'Male' : null;
+        if(!name || !admNo || DB.students.some(s=>s.admNo===admNo)){ skipped++; continue; }
+        const base = {id:uid('std'), name, admNo, classId:cls.id, photo:null, gender, feesBalance:null, nextTermFees:null};
+        if(cls.level==='A'){
+          DB.students.push({...base, principals, subsidiary, combination, subjects:null});
+        } else {
+          DB.students.push({...base, subjects, principals:null, subsidiary:null, combination:null});
+        }
+        added++;
+      }
+      await saveStudents(); form.reset(); render();
+      alert(`Bulk upload complete: ${added} student(s) added${skipped?`, ${skipped} skipped (missing name/admission number, or duplicate admission number)`:''}.`);
+    }
+    else if(type==='assignSubject'){
+      const papers = fd.get('papers').split(',').map(p=>p.trim()).filter(Boolean);
+      DB.assignments.push({id:uid('asn'), teacherUsername:fd.get('teacherUsername'), classId:fd.get('classId'), subject:fd.get('subject'), papers});
+      await saveAssignments(); form.reset(); render();
+    }
+    else if(type==='saveBands'){
+      const b={...(DB.bands||DEFAULT_A_BANDS)}; ['A','B','C','D','E'].forEach(g=>{ b[g]=[Number(fd.get(g+'min')),Number(fd.get(g+'max'))]; });
+      DB.bands=b; await saveBands(); render();
+    }
+    else if(type==='saveOBands'){
+      const b={...(DB.obands||DEFAULT_O_BANDS)}; ['A','B','C','D','E'].forEach(g=>{ b[g]=[Number(fd.get(g+'min')),Number(fd.get(g+'max'))]; });
+      DB.obands=b; await saveOBands(); render();
+    }
+    else if(type==='promote'){
+      const from=fd.get('fromClass'), to=fd.get('toClass');
+      DB.students.forEach(s=>{ if(s.classId===from) s.classId=to; });
+      await saveStudents(); alert('Students promoted successfully.'); render();
+    }
+    else if(type==='changePassword'){
+      if(CUR.password!==fd.get('old')){ alert('Current password is incorrect.'); return; }
+      { const conflict = await checkCredentialUniqueness(CUR.username, fd.get('new'), {excludeSchoolId:SCHOOL_ID, excludeUsername:CUR.username});
+        if(conflict.exactMatch){ alert('Another account already uses your username with that exact password. Please choose a different password.'); return; } }
+      CUR.password=fd.get('new');
+      if((CUR.role==='admin' || CUR.role==='teacher') && fd.get('recovery') && fd.get('recovery').trim()){ CUR.recovery = fd.get('recovery').trim(); }
+      const idx = DB.accounts.findIndex(a=>a.username===CUR.username);
+      DB.accounts[idx]=CUR; await saveAccounts(); alert('Password updated.');
+    }
+    else if(type==='pickPaper'){
+      const maxScore = Math.max(1, Number(fd.get('maxScore'))||100);
+      VIEW={name:VIEW.name, params:{assignId:fd.get('assignId'), paper:fd.get('paper'), kind:fd.get('kind'), label:fd.get('label')||'', maxScore}}; render();
+    }
+    else if(type==='saveRoster'){
+      const assignId = form.dataset.assign;
+      const a = DB.assignments.find(x=>x.id===assignId);
+      if(a){ a.studentIds = fd.getAll('students'); await saveAssignments(); }
+      VIEW = {name:VIEW.name, params:{assignId, paper:form.dataset.paper, kind:form.dataset.kind, label:form.dataset.label||'', maxScore:Number(form.dataset.max)||100, editRoster:false}};
+      render();
+    }
+    else if(type==='quickAddStudent'){
+      const assignId = form.dataset.assign;
+      const a = DB.assignments.find(x=>x.id===assignId);
+      if(!a){ alert('Assignment not found.'); return; }
+      const cls = DB.classes.find(c=>c.id===a.classId);
+      if(!cls){ alert('Class not found.'); return; }
+      const name = (fd.get('name')||'').trim(), admNo = (fd.get('admNo')||'').trim();
+      if(!name || !admNo){ alert('Please fill in the student\'s name and admission number.'); return; }
+      if(DB.students.some(s=>s.admNo===admNo)){ alert('That admission number is already used by another student.'); return; }
+      const base = {id:uid('std'), name, admNo, classId:cls.id, photo:null, gender:fd.get('gender')||null, feesBalance:null, nextTermFees:null};
+      let newStudent;
+      if(cls.level==='A'){
+        const principals = fd.getAll('principals');
+        if(principals.length!==3){ alert('Please select exactly 3 principal subjects.'); return; }
+        const subsidiary = autoSubsidiary(principals);
+        newStudent = {...base, principals, subsidiary, combination: combinationCode(principals), subjects:null};
+      } else {
+        newStudent = {...base, subjects:[a.subject], principals:null, subsidiary:null, combination:null};
+      }
+      DB.students.push(newStudent);
+      a.studentIds = Array.isArray(a.studentIds) ? [...new Set([...a.studentIds, newStudent.id])] : [newStudent.id];
+      await Promise.all([saveStudents(), saveAssignments()]);
+      if(!studentSubjects(newStudent, cls).includes(a.subject)){
+        alert(`${name} was added to ${cls.name}, but isn't enrolled in ${a.subject} — double-check the principal subjects you ticked.`);
+      } else {
+        alert(`${name} was added to ${cls.name} and included in your marking list for ${a.subject}.`);
+      }
+      VIEW = {name:VIEW.name, params:{assignId, paper:form.dataset.paper, kind:form.dataset.kind, label:form.dataset.label||'', maxScore:Number(form.dataset.max)||100, editRoster:true}};
+      render();
+    }
+    else if(type==='uploadMarksheet'){
+      const assignId = form.dataset.assign, paper=form.dataset.paper, subject=form.dataset.subject, kind=form.dataset.kind, label=form.dataset.label||'';
+      const max = Math.max(1, Number(form.dataset.max)||100);
+      const a = DB.assignments.find(x=>x.id===assignId);
+      if(!a){ alert('Assignment not found.'); return; }
+      const file = fd.get('marksheetFile');
+      if(!file || file.size===0){ alert('Please choose a CSV file first.'); return; }
+      const text = await file.text();
+      const lines = text.split(/\r?\n/).filter(l=>l.trim()!=='');
+      if(!lines.length){ alert('That file appears to be empty.'); return; }
+      const rosterIds = Array.isArray(a.studentIds) ? a.studentIds : DB.students.filter(s=>s.classId===a.classId).map(s=>s.id);
+      const byAdmNo = new Map(DB.students.filter(s=>rosterIds.includes(s.id)).map(s=>[s.admNo, s]));
+      let imported=0, skipped=0;
+      for(const line of lines){
+        const parts = parseCsvLine(line);
+        const admNo = (parts[0]||'').trim();
+        if(!admNo || admNo.toLowerCase()==='admission no') continue; // header or blank line
+        const marksRaw = parts.length>=3 ? parts[2] : parts[1];
+        const st = byAdmNo.get(admNo);
+        const marks = Number(marksRaw);
+        if(!st || marksRaw===undefined || marksRaw==='' || !isFinite(marks)){ skipped++; continue; }
+        if(kind==='EOT'){
+          const idx = DB.scores.findIndex(sc=>sc.studentId===st.id && sc.subject===subject && sc.paper==paper && sc.kind==='EOT' && sc.term===DB.info.currentTerm && sc.year===DB.info.currentYear);
+          const row = {id: idx>=0?DB.scores[idx].id:uid('sc'), studentId:st.id, subject, paper, kind:'EOT', label:'', term:DB.info.currentTerm, year:DB.info.currentYear, marks, max, teacher:CUR.username};
+          if(idx>=0) DB.scores[idx]=row; else DB.scores.push(row);
+        } else {
+          const idx = DB.scores.findIndex(sc=>sc.studentId===st.id && sc.subject===subject && sc.paper==paper && sc.kind==='AOI' && sc.label===label && sc.term===DB.info.currentTerm && sc.year===DB.info.currentYear);
+          const row = {id: idx>=0?DB.scores[idx].id:uid('sc'), studentId:st.id, subject, paper, kind:'AOI', label, term:DB.info.currentTerm, year:DB.info.currentYear, marks, max, teacher:CUR.username};
+          if(idx>=0) DB.scores[idx]=row; else DB.scores.push(row);
+        }
+        imported++;
+      }
+      await saveScores(); form.reset();
+      alert(`Mark sheet imported: ${imported} score(s) saved${skipped?`, ${skipped} row(s) skipped (blank marks or admission number not on your list)`:''}.`);
+      render();
+    }
+    else if(type==='saveScores'){
+      const assignId=form.dataset.assign, paper=form.dataset.paper, subject=form.dataset.subject, kind=form.dataset.kind, label=form.dataset.label;
+      const max = Math.max(1, Number(form.dataset.max)||100);
+      for(const [key,val] of fd.entries()){
+        if(!key.startsWith('m_')) continue;
+        const studentId = key.slice(2);
+        if(kind==='EOT'){
+          const idx = DB.scores.findIndex(sc=>sc.studentId===studentId && sc.subject===subject && sc.paper==paper && sc.kind==='EOT' && sc.term===DB.info.currentTerm && sc.year===DB.info.currentYear);
+          const row = {id: idx>=0?DB.scores[idx].id:uid('sc'), studentId, subject, paper, kind:'EOT', label:'', term:DB.info.currentTerm, year:DB.info.currentYear, marks:Number(val), max, teacher:CUR.username};
+          if(idx>=0) DB.scores[idx]=row; else DB.scores.push(row);
+        } else {
+          DB.scores.push({id:uid('sc'), studentId, subject, paper, kind:'AOI', label, term:DB.info.currentTerm, year:DB.info.currentYear, marks:Number(val), max, teacher:CUR.username});
+        }
+      }
+      await saveScores(); alert('Scores saved and sent.'); render();
+    }
+  }catch(err){ console.error(err); alert('Something went wrong. Please try again.'); }
+});
+
+/* ---------- Bulk PDF ---------- */
+async function bulkPdf(classId){
+  const students = DB.students.filter(s=>!classId || s.classId===classId);
+  if(!students.length){ alert('No students to export.'); return; }
+  const { jsPDF } = window.jspdf;
+  const pdf = new jsPDF('p','pt','a4');
+  const holder = document.createElement('div');
+  holder.style.position='fixed'; holder.style.left='-9999px'; holder.style.width='780px'; holder.style.background='#fff';
+  document.body.appendChild(holder);
+  for(let i=0;i<students.length;i++){
+    holder.innerHTML = `<div style="padding:14px;font-family:Inter,sans-serif;">${reportCardHTML(students[i].id, true)}</div>`;
+    fitOnePage(holder);
+    const canvas = await html2canvas(holder, {scale:2});
+    const img = canvas.toDataURL('image/jpeg',0.92);
+    const w = pdf.internal.pageSize.getWidth(); const h = canvas.height*w/canvas.width;
+    if(i>0) pdf.addPage();
+    pdf.addImage(img,'JPEG',0,0,w,h);
+  }
+  document.body.removeChild(holder);
+  pdf.save(`${DB.info.schoolName.replace(/\s+/g,'_')}_reports.pdf`);
+}
+
+/* ---------- Error visibility ---------- */
+function showFatal(msg){
+  let bar = document.getElementById('fatalBar');
+  if(!bar){ bar=document.createElement('div'); bar.id='fatalBar';
+    bar.style.cssText='position:fixed;top:0;left:0;right:0;background:#B23A3A;color:#fff;padding:12px 18px;font-family:Inter,sans-serif;font-size:14px;z-index:9999;box-shadow:0 2px 10px rgba(0,0,0,.3);';
+    document.body.prepend(bar); }
+  bar.innerHTML = '<b>Something went wrong:</b> ' + esc(String(msg)) + ' <span style="float:right;cursor:pointer;font-weight:800;" onclick="this.parentElement.remove()">✕</span>';
+}
+window.addEventListener('error', (e)=>{ showFatal(e.message); });
+window.addEventListener('unhandledrejection', (e)=>{ showFatal(e.reason && e.reason.message ? e.reason.message : e.reason); });
+
+/* ---------- PWA install support ---------- */
+if('serviceWorker' in navigator && (location.protocol==='https:' || location.hostname==='localhost')){
+  window.addEventListener('load', ()=>{
+    navigator.serviceWorker.register('./sw.js').catch((e)=>console.warn('Service worker not registered:', e));
+  });
+}
+
+/* ---------- Boot ---------- */
+(async function(){
+  try{ await loadAll(); render(); }
+  catch(e){ showFatal(e.message); document.getElementById('app').innerHTML='<div style="padding:40px;">Could not start. See error above.</div>'; }
+})();
+</script>
+</body>
+</html>
